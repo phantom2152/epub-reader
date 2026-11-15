@@ -30,13 +30,29 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const queryPattern = (q: string) =>
   q.trim().split(/\s+/).map(escapeRe).join("\\s+");
 
-function findInSection(item: SectionLike, query: string, limit: number) {
+const BUDGET_MS = 50; // a task longer than this counts as "long"
+
+// scheduler.yield() isn't in Safari yet, so fall back to setTimeout
+function yieldToMain(): Promise<void> {
+  const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } })
+    .scheduler;
+  if (s?.yield) return s.yield();
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function findInSection(
+  item: SectionLike,
+  query: string,
+  limit: number,
+  signal: AbortSignal,
+) {
   const doc = item.document;
   const root = doc?.body ?? doc?.documentElement;
   if (!doc || !root) return [];
 
   const re = new RegExp(queryPattern(query), "gi");
   const out: SearchHit[] = [];
+  let deadline = performance.now() + BUDGET_MS;
 
   // text nodes only, skipping anything inside <script> / <style>
   const walker = doc.createTreeWalker(root, 4 /* SHOW_TEXT */, {
@@ -48,6 +64,11 @@ function findInSection(item: SectionLike, query: string, limit: number) {
     node && out.length < limit;
     node = walker.nextNode()
   ) {
+    if (performance.now() >= deadline) {
+      await yieldToMain();
+      if (signal.aborted) break;
+      deadline = performance.now() + BUDGET_MS;
+    }
     const text = node.textContent ?? "";
     if (!text) continue;
 
@@ -101,7 +122,7 @@ export async function searchBook(
     try {
       await item.load(book.load.bind(book));
       const room = MAX_HITS - hits.length;
-      const found = findInSection(item, query, room + 1); // +1 to detect "more"
+      const found = await findInSection(item, query, room + 1, opts.signal); // +1 to detect "more"
       if (found.length > room) {
         truncated = true;
         found.length = room;
