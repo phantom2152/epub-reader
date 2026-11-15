@@ -11,6 +11,14 @@ export default function DownloadTray() {
   const active = items.some(
     (d) => d.status === "downloading" || d.status === "saving",
   );
+  const announce = items
+    .filter((d) => d.status === "done" || d.status === "error")
+    .map((d) =>
+      d.status === "done"
+        ? `${d.name} added to library`
+        : `${d.name}: ${d.error}`,
+    )
+    .join(". ");
 
   // browsers ask "leave site?" if a download is still running
   useEffect(() => {
@@ -20,10 +28,13 @@ export default function DownloadTray() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [active]);
 
-  if (items.length === 0) return null;
+  if (items.length === 0) return <div className="sr-only" role="status" />;
 
   return (
     <div className="fixed bottom-16 right-4 z-40 w-72 space-y-2">
+      <div className="sr-only" role="status">
+        {announce}
+      </div>
       {items.map((d) => {
         const pct = d.total
           ? Math.min(100, Math.round((d.received / d.total) * 100))
@@ -69,7 +80,20 @@ export default function DownloadTray() {
             </p>
 
             {d.status !== "error" && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded bg-zinc-800">
+              <div
+                role="progressbar"
+                aria-label={d.name}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={
+                  d.status === "done"
+                    ? 100
+                    : d.status === "downloading" && pct !== null
+                      ? pct
+                      : undefined
+                }
+                className="mt-2 h-1.5 overflow-hidden rounded bg-zinc-800"
+              >
                 <div
                   className={`h-full ${
                     d.status === "done" ? "bg-emerald-500" : "bg-indigo-500"

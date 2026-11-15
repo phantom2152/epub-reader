@@ -98,7 +98,7 @@ export default function LinkDialog({ onClose }: { onClose: () => void }) {
                 ) : (
                   <dd className="text-zinc-300">
                     Not provided by the server
-                    <span className="block text-xs text-zinc-500">
+                    <span className="block text-xs text-zinc-400">
                       The title is read from the book after download.
                     </span>
                   </dd>
@@ -143,7 +143,7 @@ export default function LinkDialog({ onClose }: { onClose: () => void }) {
               </p>
             )}
 
-            <p className="mt-3 text-xs text-zinc-500">
+            <p className="mt-3 text-xs text-zinc-400">
               The download runs in the background. Keep this tab open until it
               finishes.
             </p>
@@ -186,7 +186,7 @@ export default function LinkDialog({ onClose }: { onClose: () => void }) {
             ) : phase.kind === "checking" ? (
               <p className="mt-3 text-sm text-zinc-400">Checking link…</p>
             ) : (
-              <p className="mt-3 text-xs text-zinc-500">
+              <p className="mt-3 text-xs text-zinc-400">
                 The file is downloaded by your browser, so the server has to
                 allow it (CORS). If it doesn’t, download the file yourself and
                 use “From device”, or drag it in.

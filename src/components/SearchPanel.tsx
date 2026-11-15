@@ -149,11 +149,15 @@ export default function SearchPanel({
           )}
         </div>
 
-        <p className="mt-2 px-1 text-xs text-zinc-500">
+        <p aria-live="polite" className="mt-2 px-1 text-xs text-zinc-400">
           {status === "idle" &&
             `Type at least ${MIN_QUERY} letters, then press Enter.`}
-          {status === "searching" &&
-            `Searching ${progress.done}/${progress.total} sections · ${progress.found} found`}
+          {status === "searching" && (
+            <>
+              <span className="sr-only">Searching…</span>
+              <span aria-hidden="true">{`Searching ${progress.done}/${progress.total} sections · ${progress.found} found`}</span>
+            </>
+          )}
           {status === "error" &&
             "Search failed. Check the console for details."}
           {status === "done" &&
@@ -172,7 +176,7 @@ export default function SearchPanel({
           return (
             <li key={`${h.cfi}-${i}`}>
               {showHeader && (
-                <p className="mt-2 px-1 text-xs font-medium uppercase tracking-wide text-zinc-500">
+                <p className="mt-2 px-1 text-xs font-medium uppercase tracking-wide text-zinc-400">
                   {h.chapter}
                 </p>
               )}

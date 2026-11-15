@@ -149,6 +149,12 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
     [],
   );
 
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(null), 6000);
+    return () => clearTimeout(t);
+  }, [error]);
+
   async function addFiles(files: File[]) {
     if (files.length === 0 || busy) return;
     setBusy(true);
@@ -274,7 +280,11 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
           />
         </header>
 
-        {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
+        {error && (
+          <p role="alert" className="mb-4 text-sm text-red-400">
+            {error}
+          </p>
+        )}
 
         {books.length === 0 ? (
           <div className="rounded-lg border-2 border-dashed border-zinc-700 p-12 text-center text-zinc-400">
@@ -297,7 +307,10 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
                     <div className="relative aspect-2/3 overflow-hidden rounded bg-zinc-800 shadow">
                       <Cover blob={b.cover} title={b.title} />
                       {percent > 0 && (
-                        <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50">
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-x-0 bottom-0 h-1 bg-black/50"
+                        >
                           <div
                             className={`h-full ${
                               finished ? "bg-emerald-500" : "bg-indigo-500"

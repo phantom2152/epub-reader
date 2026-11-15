@@ -244,6 +244,7 @@ export default function Reader({
       ) {
         return;
       }
+      if (t?.closest('[role="tablist"]')) return;
       if (e.key === "ArrowRight") renditionRef.current?.next();
       if (e.key === "ArrowLeft") renditionRef.current?.prev();
     }
@@ -416,6 +417,21 @@ export default function Reader({
     }
   }
 
+  function onTabKey(e: React.KeyboardEvent) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const next =
+      e.key === "Home"
+        ? "toc"
+        : e.key === "End"
+          ? "search"
+          : tab === "toc"
+            ? "search"
+            : "toc";
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  }
+
   function openSearch() {
     setReaderUi((state) => ({ ...state, sidebarOpen: true }));
     setTab("search");
@@ -513,10 +529,20 @@ export default function Reader({
             sidebarOpen ? "flex" : "hidden"
           }`}
         >
-          <div className="flex border-b border-zinc-800 text-sm">
+          <div
+            role="tablist"
+            aria-label="Sidebar"
+            onKeyDown={onTabKey}
+            className="flex border-b border-zinc-800 text-sm"
+          >
             {(["toc", "search"] as const).map((t) => (
               <button
                 key={t}
+                id={`tab-${t}`}
+                role="tab"
+                aria-selected={tab === t}
+                aria-controls={`panel-${t}`}
+                tabIndex={tab === t ? 0 : -1}
                 onClick={() => setTab(t)}
                 className={`flex-1 px-3 py-2 ${
                   tab === t
@@ -529,10 +555,20 @@ export default function Reader({
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            <div className={tab === "toc" ? "" : "hidden"}>
+            <div
+              id="panel-toc"
+              role="tabpanel"
+              aria-labelledby="tab-toc"
+              className={tab === "toc" ? "" : "hidden"}
+            >
               <Toc items={toc} active={activeHref} onSelect={goTo} />
             </div>
-            <div className={tab === "search" ? "" : "hidden"}>
+            <div
+              id="panel-search"
+              role="tabpanel"
+              aria-labelledby="tab-search"
+              className={tab === "search" ? "" : "hidden"}
+            >
               <SearchPanel
                 search={runSearch}
                 onGo={goToHit}
@@ -557,12 +593,18 @@ export default function Reader({
             <div ref={viewerRef} className="h-full w-full" />
           </div>
           {status === "loading" && (
-            <p className="absolute inset-0 flex items-center justify-center text-zinc-500">
+            <p
+              role="status"
+              className="absolute inset-0 flex items-center justify-center text-zinc-400"
+            >
               Loading…
             </p>
           )}
           {status === "error" && (
-            <p className="absolute inset-0 flex items-center justify-center text-red-500">
+            <p
+              role="alert"
+              className="absolute inset-0 flex items-center justify-center text-red-500"
+            >
               Could not open this book.
             </p>
           )}
@@ -579,7 +621,14 @@ export default function Reader({
             : ""
         }`}
       >
-        <div className="h-0.5 bg-zinc-800">
+        <div
+          role="progressbar"
+          aria-label="Reading progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress?.percent ?? 0}
+          className="h-0.5 bg-zinc-800"
+        >
           <div
             className="h-full bg-indigo-500 transition-[width]"
             style={{ width: `${progress?.percent ?? 0}%` }}

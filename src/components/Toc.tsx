@@ -89,7 +89,7 @@ export default function Toc({
   onSelect: (href: string) => void;
 }) {
   if (items.length === 0) {
-    return <p className="p-2 text-sm text-zinc-500">No chapters found.</p>;
+    return <p className="p-2 text-sm text-zinc-400">No chapters found.</p>;
   }
   return (
     <ul>

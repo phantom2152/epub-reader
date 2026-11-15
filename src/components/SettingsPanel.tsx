@@ -121,7 +121,7 @@ export default function SettingsPanel({
       <label className="mb-4 flex cursor-pointer items-start justify-between gap-3 text-sm text-zinc-300">
         <span>
           Invert colors
-          <span className="block text-xs text-zinc-500">
+          <span className="block text-xs text-zinc-400">
             Flips the page and the book’s own colors (like code samples). Images
             stay as they are.
           </span>
@@ -153,7 +153,7 @@ export default function SettingsPanel({
           </button>
         ))}
       </div>
-      <p className="mb-4 text-xs text-zinc-500">
+      <p className="mb-4 text-xs text-zinc-400">
         {LAYOUTS.find((l) => l.id === settings.layout)?.hint}
       </p>
 
@@ -223,7 +223,7 @@ export default function SettingsPanel({
           +
         </button>
       </div>
-      <p className="mb-4 h-4 text-xs text-zinc-500">
+      <p className="mb-4 h-4 text-xs text-zinc-400">
         {lh !== null && "Click the value to reset"}
       </p>
 
