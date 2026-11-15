@@ -75,6 +75,7 @@ export default function Reader({
   const settingsOpenRef = useRef(false);
   const settingsRef = useRef(settings);
   const layoutRef = useRef<Layout>(settings.layout); // layout the rendition currently uses
+  const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
 
   const theme = getTheme(settings);
   const chromeHidden = focus && !peek && !settingsOpen;
@@ -150,34 +151,12 @@ export default function Reader({
         },
       );
 
-      // keys pressed while focus is inside the book's iframe
-      rendition.on("keyup", (e: KeyboardEvent) => {
-        if (e.key === "ArrowRight") rendition.next();
-        if (e.key === "ArrowLeft") rendition.prev();
-      });
+      rendition.on("keydown", (e: KeyboardEvent) => keyRef.current(e));
 
       // the book is in an iframe, so clicks/keys inside it need their own handlers
       rendition.on("click", () => {
         settingsPopRef.current?.hidePopover();
         setPeek(false);
-      });
-
-      rendition.on("keydown", (e: KeyboardEvent) => {
-        if (e.key === "Escape") {
-          if (settingsOpenRef.current) settingsPopRef.current?.hidePopover();
-          else setReaderUi((state) => ({ ...state, focus: false }));
-        }
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
-        const k = e.key.toLowerCase();
-        if (k === "f") {
-          setReaderUi((state) => ({ ...state, focus: !state.focus }));
-          setPeek(false);
-        }
-        if (k === "b")
-          setReaderUi((state) => ({
-            ...state,
-            sidebarOpen: !state.sidebarOpen,
-          }));
       });
 
       await rendition.started;
@@ -238,27 +217,6 @@ export default function Reader({
     saveReaderUiState(readerUi);
   }, [readerUi]);
 
-  // keys pressed while focus is on the main page
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      // don't turn pages while typing in the search box etc.
-      const t = e.target as HTMLElement | null;
-      if (
-        t &&
-        (t.tagName === "INPUT" ||
-          t.tagName === "TEXTAREA" ||
-          t.isContentEditable)
-      ) {
-        return;
-      }
-      if (t?.closest('[role="tablist"]')) return;
-      if (e.key === "ArrowRight") renditionRef.current?.next();
-      if (e.key === "ArrowLeft") renditionRef.current?.prev();
-    }
-    window.addEventListener("keyup", onKey);
-    return () => window.removeEventListener("keyup", onKey);
-  }, []);
-
   // re-layout the book whenever its container changes size (sidebar toggle, layout change, etc.)
   useEffect(() => {
     const el = viewerRef.current;
@@ -282,37 +240,60 @@ export default function Reader({
     };
   }, []);
 
-  // keyboard shortcuts: F = focus mode, B = sidebar, Esc = leave focus mode
+  // one handler for every shortcut; always call the latest version via keyRef
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      // if the settings panel is open, Esc just closes it (handled elsewhere)
-      if (e.key === "Escape" && !settingsOpenRef.current) {
-        setReaderUi((state) => ({ ...state, focus: false }));
+    keyRef.current = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+
+      if (e.key === "Escape") {
+        // settings open: close it, otherwise leave focus mode
+        if (settingsOpenRef.current) settingsPopRef.current?.hidePopover();
+        else setReaderUi((state) => ({ ...state, focus: false }));
+        return;
       }
 
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      // don't hijack keys while typing
       const t = e.target as HTMLElement | null;
       if (
         t &&
         (t.tagName === "INPUT" ||
           t.tagName === "TEXTAREA" ||
+          t.tagName === "SELECT" ||
           t.isContentEditable)
       ) {
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const k = e.key.toLowerCase();
-      if (k === "f") {
-        e.preventDefault();
-        setReaderUi((state) => ({ ...state, focus: !state.focus }));
-        setPeek(false);
-      } else if (k === "b") {
-        e.preventDefault();
-        setReaderUi((state) => ({
-          ...state,
-          sidebarOpen: !state.sidebarOpen,
-        }));
+
+      switch (e.key) {
+        case "ArrowRight":
+        case "ArrowLeft":
+          // arrows move between sidebar tabs instead
+          if (t?.closest('[role="tablist"]')) return;
+          if (e.key === "ArrowRight") renditionRef.current?.next();
+          else renditionRef.current?.prev();
+          break;
+        case "f":
+        case "F":
+          e.preventDefault();
+          setReaderUi((state) => ({ ...state, focus: !state.focus }));
+          setPeek(false);
+          break;
+        case "b":
+        case "B":
+          e.preventDefault();
+          setReaderUi((state) => ({
+            ...state,
+            sidebarOpen: !state.sidebarOpen,
+          }));
+          break;
       }
-    }
+    };
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyRef.current(e);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
