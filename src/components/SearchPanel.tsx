@@ -114,7 +114,9 @@ export default function SearchPanel({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") run();
+              if (e.key !== "Enter") return;
+              if (e.nativeEvent.isComposing) return;
+              run();
             }}
             placeholder="Search in book…"
             enterKeyHint="search"
