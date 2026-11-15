@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import {
   deleteBook,
   getBookFile,
@@ -72,75 +72,54 @@ function BookMenu({
   onDownload: () => void;
   onDelete: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onDown(e: MouseEvent | TouchEvent) {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("touchstart", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const id = useId();
+  const anchor = `--a${id.replace(/:/g, "")}`;
 
   const item =
     "block w-full px-3 py-2 text-left hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none";
-  const run = (fn: () => void) => () => {
-    setOpen(false);
-    fn();
-  };
 
   return (
-    <div ref={ref} className="absolute right-1 top-1">
+    <div
+      className="absolute right-1 top-1"
+      style={{ "--anchor": anchor } as CSSProperties}
+    >
       <button
-        onClick={() => setOpen((o) => !o)}
+        popoverTarget={id}
         aria-label={`Options for ${book.title}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className="card-menu-btn flex h-7 w-7 items-center justify-center rounded bg-black/70 text-lg leading-none text-white transition-opacity hover:bg-black/90"
+        className="card-menu-btn menu-trigger flex h-7 w-7 items-center justify-center rounded bg-black/70 text-lg leading-none text-white transition-opacity hover:bg-black/90"
       >
         ⋮
       </button>
-      {open && (
-        <ul
-          role="menu"
-          className="absolute right-0 z-10 mt-1 w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 py-1 text-sm shadow-xl"
+      <div
+        id={id}
+        popover="auto"
+        className="menu-popover w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 py-1 text-sm text-zinc-100 shadow-xl"
+      >
+        <button
+          popoverTarget={id}
+          popoverTargetAction="hide"
+          onClick={onToggleFinished}
+          className={item}
         >
-          <li role="none">
-            <button
-              role="menuitem"
-              onClick={run(onToggleFinished)}
-              className={item}
-            >
-              {finished ? "Mark as not finished" : "Mark as finished"}
-            </button>
-          </li>
-          <li role="none">
-            <button role="menuitem" onClick={run(onDownload)} className={item}>
-              Download .epub
-            </button>
-          </li>
-          <li role="none">
-            <button
-              role="menuitem"
-              onClick={run(onDelete)}
-              className={`${item} text-red-400`}
-            >
-              Delete
-            </button>
-          </li>
-        </ul>
-      )}
+          {finished ? "Mark as not finished" : "Mark as finished"}
+        </button>
+        <button
+          popoverTarget={id}
+          popoverTargetAction="hide"
+          onClick={onDownload}
+          className={item}
+        >
+          Download .epub
+        </button>
+        <button
+          popoverTarget={id}
+          popoverTargetAction="hide"
+          onClick={onDelete}
+          className={`${item} text-red-400`}
+        >
+          Delete
+        </button>
+      </div>
     </div>
   );
 }

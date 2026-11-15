@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import {
   CUSTOM_ID,
   FONT_MAX,
@@ -16,11 +17,17 @@ import {
 import { FONTS } from "../lib/fonts";
 
 export default function SettingsPanel({
+  id,
+  ref,
   settings,
   onChange,
+  onOpenChange,
 }: {
+  id: string;
+  ref: Ref<HTMLDivElement>;
   settings: Settings;
   onChange: (s: Settings) => void;
+  onOpenChange: (open: boolean) => void;
 }) {
   const set = (patch: Partial<Settings>) => onChange({ ...settings, ...patch });
   const isCustom = settings.themeId === CUSTOM_ID;
@@ -35,7 +42,13 @@ export default function SettingsPanel({
   }
 
   return (
-    <div className="absolute right-4 top-full z-10 mt-2 max-h-[80vh] w-72 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 p-4 shadow-xl">
+    <div
+      id={id}
+      ref={ref}
+      popover="auto"
+      onToggle={(e) => onOpenChange(e.newState === "open")}
+      className="menu-popover max-h-[80vh] w-72 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-zinc-100 shadow-xl"
+    >
       <p className="mb-2 text-xs uppercase tracking-wide text-zinc-400">
         Background
       </p>

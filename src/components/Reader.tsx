@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import ePub, { type Book, type Rendition } from "epubjs";
 import {
   getBookFile,
@@ -47,7 +47,7 @@ export default function Reader({
   const renditionRef = useRef<Rendition | null>(null);
   const renditionReadyRef = useRef(false);
   const bookRef = useRef<Book | null>(null);
-  const settingsWrapRef = useRef<HTMLDivElement>(null);
+  const settingsPopRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const highlightRef = useRef<string | null>(null);
   const [title, setTitle] = useState("");
@@ -151,12 +151,13 @@ export default function Reader({
 
       // the book is in an iframe, so clicks/keys inside it need their own handlers
       rendition.on("click", () => {
-        setSettingsOpen(false);
+        settingsPopRef.current?.hidePopover();
         setPeek(false);
       });
+
       rendition.on("keydown", (e: KeyboardEvent) => {
         if (e.key === "Escape") {
-          if (settingsOpenRef.current) setSettingsOpen(false);
+          if (settingsOpenRef.current) settingsPopRef.current?.hidePopover();
           else setReaderUi((state) => ({ ...state, focus: false }));
         }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -249,27 +250,6 @@ export default function Reader({
     window.addEventListener("keyup", onKey);
     return () => window.removeEventListener("keyup", onKey);
   }, []);
-
-  // close the settings panel on click-outside or Escape
-  useEffect(() => {
-    if (!settingsOpen) return;
-    function onDown(e: MouseEvent | TouchEvent) {
-      if (!settingsWrapRef.current?.contains(e.target as Node)) {
-        setSettingsOpen(false);
-      }
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setSettingsOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("touchstart", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [settingsOpen]);
 
   // re-layout the book whenever its container changes size (sidebar toggle, layout change, etc.)
   useEffect(() => {
@@ -507,17 +487,21 @@ export default function Reader({
           >
             ⛶
           </button>
-          <div ref={settingsWrapRef}>
+          <div style={{ "--anchor": "--settings-anchor" } as CSSProperties}>
             <button
-              onClick={() => setSettingsOpen((o) => !o)}
+              popoverTarget="settings-panel"
               aria-label="Settings"
-              className="text-lg leading-none text-zinc-300 hover:text-white"
+              className="menu-trigger text-lg leading-none text-zinc-300 hover:text-white"
             >
               ⚙
             </button>
-            {settingsOpen && (
-              <SettingsPanel settings={settings} onChange={setSettings} />
-            )}
+            <SettingsPanel
+              id="settings-panel"
+              ref={settingsPopRef}
+              settings={settings}
+              onChange={setSettings}
+              onOpenChange={setSettingsOpen}
+            />
           </div>
         </div>
       </header>

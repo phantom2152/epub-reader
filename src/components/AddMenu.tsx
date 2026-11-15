@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useId, type CSSProperties } from "react";
 
 export default function AddMenu({
   busy,
@@ -9,44 +9,20 @@ export default function AddMenu({
   onDevice: () => void;
   onLink: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onDown(e: MouseEvent | TouchEvent) {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    }
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("touchstart", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("touchstart", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const id = useId();
+  const anchor = `--a${id.replace(/:/g, "")}`; // must be a valid dashed-ident
 
   const item =
     "block w-full px-3 py-2 text-left hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none";
-  const run = (fn: () => void) => () => {
-    setOpen(false);
-    fn();
-  };
 
   return (
-    <div ref={ref} className="relative">
+    <div style={{ "--anchor": anchor } as CSSProperties}>
       <button
-        onClick={() => setOpen((o) => !o)}
+        popoverTarget={id}
         disabled={busy}
         aria-label="Add book"
-        aria-haspopup="menu"
-        aria-expanded={open}
         title={busy ? "Adding…" : "Add book"}
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50"
+        className="menu-trigger flex h-9 w-9 items-center justify-center rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50"
       >
         {busy ? (
           <span className="text-sm">…</span>
@@ -58,28 +34,35 @@ export default function AddMenu({
             stroke="currentColor"
             strokeWidth="2.5"
             strokeLinecap="round"
+            aria-hidden="true"
           >
             <path d="M12 5v14M5 12h14" />
           </svg>
         )}
       </button>
-      {open && (
-        <ul
-          role="menu"
-          className="absolute right-0 z-10 mt-2 w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 py-1 text-sm shadow-xl"
+      <div
+        id={id}
+        popover="auto"
+        className="menu-popover w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 py-1 text-sm text-zinc-100 shadow-xl"
+      >
+        {/* popoverTargetAction="hide" closes the menu after the click handler runs */}
+        <button
+          popoverTarget={id}
+          popoverTargetAction="hide"
+          onClick={onDevice}
+          className={item}
         >
-          <li role="none">
-            <button role="menuitem" onClick={run(onDevice)} className={item}>
-              From device
-            </button>
-          </li>
-          <li role="none">
-            <button role="menuitem" onClick={run(onLink)} className={item}>
-              From link
-            </button>
-          </li>
-        </ul>
-      )}
+          From device
+        </button>
+        <button
+          popoverTarget={id}
+          popoverTargetAction="hide"
+          onClick={onLink}
+          className={item}
+        >
+          From link
+        </button>
+      </div>
     </div>
   );
 }

@@ -11,9 +11,20 @@ html {
   }
   .group:hover .card-menu-btn,
   .card-menu-btn:focus-visible,
-  .card-menu-btn[aria-expanded="true"] {
+  .card-menu-btn:has(+ :popover-open) {
     opacity: 1;
   }
+}
+
+.menu-trigger {
+  anchor-name: var(--anchor);
+}
+.menu-popover {
+  position-anchor: var(--anchor);
+  position-area: bottom span-left; /* right edges line up, opens leftwards */
+  position-try-fallbacks: flip-block, flip-inline;
+  inset: auto;
+  margin: 0.5rem 0;
 }
 
 dialog:modal {
