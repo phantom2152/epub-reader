@@ -465,7 +465,7 @@ export default function Reader({
         onMouseLeave={() => setPeek(false)}
         className={`flex items-center gap-4 border-b border-zinc-800 px-4 py-2 ${
           focus
-            ? `fixed inset-x-0 top-0 z-30 bg-zinc-950 transition-transform duration-200 ${
+            ? `fixed inset-x-0 top-0 z-30 bg-zinc-950 transition-transform duration-200 motion-reduce:transition-none ${
                 chromeHidden ? "-translate-y-full" : "translate-y-0"
               }`
             : "relative"
@@ -626,7 +626,7 @@ export default function Reader({
         onMouseLeave={() => setPeek(false)}
         className={`border-t border-zinc-800 ${
           focus
-            ? `fixed inset-x-0 bottom-0 z-30 bg-zinc-950 transition-transform duration-200 ${
+            ? `fixed inset-x-0 bottom-0 z-30 bg-zinc-950 transition-transform duration-200 motion-reduce:transition-none ${
                 chromeHidden ? "translate-y-full" : "translate-y-0"
               }`
             : ""
@@ -641,7 +641,7 @@ export default function Reader({
           className="h-0.5 bg-zinc-800"
         >
           <div
-            className="h-full bg-indigo-500 transition-[width]"
+            className="h-full bg-indigo-500 transition-[width] motion-reduce:transition-none"
             style={{ width: `${progress?.percent ?? 0}%` }}
           />
         </div>

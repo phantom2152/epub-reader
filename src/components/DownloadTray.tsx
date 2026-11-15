@@ -101,7 +101,7 @@ export default function DownloadTray() {
                   } ${
                     d.status === "saving" ||
                     (d.status === "downloading" && pct === null)
-                      ? "animate-pulse"
+                      ? "animate-pulse motion-reduce:animate-none"
                       : ""
                   }`}
                   style={{

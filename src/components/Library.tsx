@@ -87,7 +87,7 @@ function BookMenu({
       <button
         popoverTarget={id}
         aria-label={`Options for ${book.title}`}
-        className="card-menu-btn menu-trigger flex h-7 w-7 items-center justify-center rounded bg-black/70 text-lg leading-none text-white transition-opacity hover:bg-black/90"
+        className="card-menu-btn menu-trigger flex h-7 w-7 items-center justify-center rounded bg-black/70 text-lg leading-none text-white transition-opacity motion-reduce:transition-none hover:bg-black/90"
       >
         <EllipsisVertical size={18} aria-hidden="true" />
       </button>
