@@ -121,6 +121,8 @@ export function autoTextColor(bg: string) {
   return luminance(bg) > 0.179 ? "#1a1a1a" : "#f5f5f5";
 }
 
+export const isLightBg = (bg: string) => luminance(bg) > 0.179;
+
 export function getTheme(s: Settings): Theme {
   if (s.themeId === CUSTOM_ID) {
     return {

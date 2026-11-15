@@ -34,3 +34,22 @@ dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
 }
+
+/* Light chrome: remap the zinc scale on the reader's root.
+   Everything using bg-zinc-* / text-zinc-* flips without touching a class. */
+.chrome-light {
+  color-scheme: light;
+  --color-zinc-950: #fafafa;
+  --color-zinc-900: #f4f4f5;
+  --color-zinc-800: #e4e4e7;
+  --color-zinc-700: #d4d4d8;
+  --color-zinc-600: #a1a1aa;
+  --color-zinc-500: #71717a;
+  --color-zinc-400: #52525b;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-200: #27272a;
+  --color-zinc-100: #18181b;
+  --color-white: #09090b; /* hover:text-white becomes hover:text-black-ish */
+  --color-indigo-400: #4f46e5; /* indigo-400 is too faint on a light background */
+  --color-indigo-300: #4338ca;
+}

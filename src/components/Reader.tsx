@@ -18,6 +18,7 @@ import {
   applyLayout,
   applySettings,
   getTheme,
+  isLightBg,
   layoutOptions,
   loadReaderUiState,
   loadSettings,
@@ -78,6 +79,7 @@ export default function Reader({
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
 
   const theme = getTheme(settings);
+  const chromeLight = isLightBg(theme.bg) !== settings.invert;
   const chromeHidden = focus && !peek && !settingsOpen;
 
   // Load the book and render it
@@ -427,7 +429,11 @@ export default function Reader({
   }
 
   return (
-    <div className="flex h-screen flex-col">
+    <div
+      className={`flex h-screen flex-col bg-zinc-950 text-zinc-100 ${
+        chromeLight ? "chrome-light" : ""
+      }`}
+    >
       {
         <>
           <div
