@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import ePub, { type Book, type Rendition } from "epubjs";
 import {
+  Maximize,
+  Menu,
+  Minimize,
+  Search,
+  Settings as SettingsIcon,
+} from "lucide-react";
+import {
   getBookFile,
   getBookMeta,
   getLocations,
@@ -472,9 +479,9 @@ export default function Reader({
             }))
           }
           aria-label="Toggle sidebar"
-          className="text-lg leading-none text-zinc-300 hover:text-white"
+          className="rounded p-1 text-zinc-300 hover:text-white"
         >
-          ☰
+          <Menu size={20} aria-hidden="true" />
         </button>
         <button
           onClick={onBack}
@@ -488,9 +495,9 @@ export default function Reader({
           <button
             onClick={openSearch}
             aria-label="Search in book"
-            className="text-lg leading-none text-zinc-300 hover:text-white"
+            className="rounded p-1 text-zinc-300 hover:text-white"
           >
-            🔍
+            <Search size={20} aria-hidden="true" />
           </button>
           <button
             onClick={() => {
@@ -499,17 +506,21 @@ export default function Reader({
             }}
             aria-label={focus ? "Exit focus mode" : "Enter focus mode"}
             title={focus ? "Exit focus mode (F)" : "Focus mode (F)"}
-            className="text-lg leading-none text-zinc-300 hover:text-white"
+            className="rounded p-1 text-zinc-300 hover:text-white"
           >
-            ⛶
+            {focus ? (
+              <Minimize size={20} aria-hidden="true" />
+            ) : (
+              <Maximize size={20} aria-hidden="true" />
+            )}
           </button>
           <div style={{ "--anchor": "--settings-anchor" } as CSSProperties}>
             <button
               popoverTarget="settings-panel"
               aria-label="Settings"
-              className="menu-trigger text-lg leading-none text-zinc-300 hover:text-white"
+              className="menu-trigger rounded p-1 text-zinc-300 hover:text-white"
             >
-              ⚙
+              <SettingsIcon size={20} aria-hidden="true" />
             </button>
             <SettingsPanel
               id="settings-panel"

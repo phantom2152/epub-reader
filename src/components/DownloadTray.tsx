@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { X } from "lucide-react";
 import {
   cancelDownload,
   getDownloads,
@@ -56,7 +57,7 @@ export default function DownloadTray() {
                   }
                   className="text-sm leading-none text-zinc-400 hover:text-white"
                 >
-                  ✕
+                  <X size={16} aria-hidden="true" />
                 </button>
               )}
             </div>

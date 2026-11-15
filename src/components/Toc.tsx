@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 
 export interface TocItem {
   id: string;
@@ -46,7 +47,11 @@ function TocNode({
             aria-label={open ? "Collapse" : "Expand"}
             className="w-6 shrink-0 py-1 text-xs text-zinc-400 hover:text-white"
           >
-            {open ? "▾" : "▸"}
+            {open ? (
+              <ChevronDown size={14} aria-hidden="true" />
+            ) : (
+              <ChevronRight size={14} aria-hidden="true" />
+            )}
           </button>
         ) : (
           <span className="w-6 shrink-0" />

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { EllipsisVertical } from "lucide-react";
 import {
   deleteBook,
   getBookFile,
@@ -88,7 +89,7 @@ function BookMenu({
         aria-label={`Options for ${book.title}`}
         className="card-menu-btn menu-trigger flex h-7 w-7 items-center justify-center rounded bg-black/70 text-lg leading-none text-white transition-opacity hover:bg-black/90"
       >
-        ⋮
+        <EllipsisVertical size={18} aria-hidden="true" />
       </button>
       <div
         id={id}

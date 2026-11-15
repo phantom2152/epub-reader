@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 import { MIN_QUERY, queryPattern, type SearchHit } from "../lib/search";
+import { X } from "lucide-react";
 
 interface SearchResult {
   hits: SearchHit[];
@@ -144,7 +145,7 @@ export default function SearchPanel({
               aria-label="Clear search"
               className="rounded px-2 text-sm text-zinc-400 hover:text-white"
             >
-              ✕
+              <X size={16} aria-hidden="true" />
             </button>
           )}
         </div>
