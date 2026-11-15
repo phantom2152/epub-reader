@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { startDownload } from "../lib/downloads";
 import {
   LinkError,
@@ -21,14 +21,14 @@ export default function LinkDialog({ onClose }: { onClose: () => void }) {
   const [url, setUrl] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "input" });
   const abortRef = useRef<AbortController | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const close = () => dialogRef.current?.close();
 
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const d = dialogRef.current;
+    if (d && !d.open) d.showModal();
+  }, []);
 
   // stop any in-flight check when the dialog goes away
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -64,7 +64,7 @@ export default function LinkDialog({ onClose }: { onClose: () => void }) {
       name: hasExtension(info.name) ? info.name : "Downloading book…",
       size: info.size,
     });
-    onClose();
+    close();
   }
 
   const ready = phase.kind === "ready" ? phase.info : null;
@@ -72,18 +72,19 @@ export default function LinkDialog({ onClose }: { onClose: () => void }) {
   const nameKnown = !!ready && hasExtension(ready.name);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onClick={onClose}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.close();
+      }}
+      className="m-auto w-full max-w-md rounded-lg border border-zinc-700 bg-zinc-900 p-0 text-zinc-100 shadow-xl backdrop:bg-black/60"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add book from link"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-lg border border-zinc-700 bg-zinc-900 p-5 shadow-xl"
-      >
-        <h2 className="text-base font-semibold">Add book from link</h2>
+      <div className="p-5">
+        <h2 id={titleId} className="text-base font-semibold">
+          Add book from link
+        </h2>
 
         {ready ? (
           <>
@@ -210,6 +211,6 @@ export default function LinkDialog({ onClose }: { onClose: () => void }) {
           </>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }
