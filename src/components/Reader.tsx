@@ -108,6 +108,12 @@ export default function Reader({
       const b = ePub(data);
       book = b;
       bookRef.current = b;
+      b.spine.hooks.content.register((doc: Document) => {
+        const meta = doc.createElement("meta");
+        meta.setAttribute("http-equiv", "Content-Security-Policy");
+        meta.setAttribute("content", "script-src 'none'");
+        doc.querySelector("head")?.prepend(meta);
+      });
 
       b.loaded.navigation.then((nav) => {
         if (!cancelled) setToc(nav.toc as unknown as TocItem[]);
@@ -121,6 +127,7 @@ export default function Reader({
         flow: lo.flow,
         spread: lo.spread,
         minSpreadWidth: lo.minSpreadWidth,
+        allowScriptedContent: true,
       });
       renditionReadyRef.current = false;
       renditionRef.current = rendition;
