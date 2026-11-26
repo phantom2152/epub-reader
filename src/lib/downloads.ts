@@ -1,6 +1,7 @@
 import { readMetadata } from "./epub";
 import { saveBook } from "./storage";
 import { MAX_BYTES, formatBytes } from "./link";
+import { httpFetch } from "./http";
 
 export type DownloadStatus = "downloading" | "saving" | "done" | "error";
 
@@ -97,7 +98,10 @@ async function run(id: string, url: string) {
   const tooBig = `This file is larger than ${formatBytes(MAX_BYTES)}, which is too big to hold in the browser.`;
 
   try {
-    const res = await fetch(url, { signal: ctrl.signal, credentials: "omit" });
+    const res = await httpFetch(url, {
+      signal: ctrl.signal,
+      credentials: "omit",
+    });
     if (!res.ok) throw new Error(`The server answered ${res.status}.`);
     if (!res.body) throw new Error("This browser can’t stream downloads.");
 
