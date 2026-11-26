@@ -270,11 +270,18 @@ export default function Reader({
 
       switch (e.key) {
         case "ArrowRight":
-        case "ArrowLeft":
+        case "l":
+        case "L":
           // arrows move between sidebar tabs instead
           if (t?.closest('[role="tablist"]')) return;
-          if (e.key === "ArrowRight") renditionRef.current?.next();
-          else renditionRef.current?.prev();
+          renditionRef.current?.next();
+          break;
+        case "ArrowLeft":
+        case "j":
+        case "J":
+          // arrows move between sidebar tabs instead
+          if (t?.closest('[role="tablist"]')) return;
+          renditionRef.current?.prev();
           break;
         case "f":
         case "F":
