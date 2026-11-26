@@ -54,6 +54,8 @@ export default function Reader({
   const viewerRef = useRef<HTMLDivElement>(null);
   const renditionRef = useRef<Rendition | null>(null);
   const renditionReadyRef = useRef(false);
+  const anchorCfiRef = useRef<string | null>(null);
+  const isResizingRef = useRef(false);
   const bookRef = useRef<Book | null>(null);
   const settingsPopRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -152,6 +154,10 @@ export default function Reader({
       rendition.on(
         "relocated",
         (loc: { start: { cfi: string; href: string } }) => {
+          if (!isResizingRef.current) {
+            anchorCfiRef.current = loc.start.cfi;
+          }
+          isResizingRef.current = false;
           lastCfi = loc.start.cfi;
           saveLocation(bookId, loc.start.cfi, percentOf(loc.start.cfi));
           setActiveHref(loc.start.href);
@@ -236,7 +242,12 @@ export default function Reader({
       frame = requestAnimationFrame(() => {
         const rendition = renditionRef.current;
         if (!disposed && rendition && renditionReadyRef.current) {
-          rendition.resize(el.clientWidth, el.clientHeight);
+          isResizingRef.current = true;
+          (rendition.resize as (w: number, h: number, cfi?: string) => void)(
+            el.clientWidth,
+            el.clientHeight,
+            anchorCfiRef.current ?? undefined,
+          );
         }
       });
     });
