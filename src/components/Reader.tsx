@@ -125,6 +125,12 @@ export default function Reader({
       registerTypography(rendition, () => settingsRef.current);
       applySettings(rendition, settingsRef.current);
 
+      rendition.hooks.content.register((contents: { document: Document }) => {
+        contents.document
+          .querySelectorAll("a[href]")
+          .forEach((a) => a.setAttribute("tabindex", "-1"));
+      });
+
       let lastCfi = "";
 
       const percentOf = (cfi: string) =>
