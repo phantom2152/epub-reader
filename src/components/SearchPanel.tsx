@@ -134,7 +134,7 @@ export default function SearchPanel({
             <button
               onClick={run}
               disabled={query.trim().length < MIN_QUERY}
-              className="rounded bg-indigo-600 px-2 text-sm hover:bg-indigo-500 disabled:opacity-40"
+              className="rounded bg-indigo-600 px-2 text-sm text-white hover:bg-indigo-500 disabled:opacity-40"
             >
               Go
             </button>
