@@ -1,6 +1,8 @@
 import { readMetadata } from "./epub";
-import { saveBook } from "./storage";
+import { getBookMeta, saveBook } from "./storage";
 import { MAX_BYTES, formatBytes } from "./link";
+import { httpFetch } from "./http";
+import { hashBook } from "./hash";
 
 export type DownloadStatus = "downloading" | "saving" | "done" | "error";
 
@@ -97,7 +99,10 @@ async function run(id: string, url: string) {
   const tooBig = `This file is larger than ${formatBytes(MAX_BYTES)}, which is too big to hold in the browser.`;
 
   try {
-    const res = await fetch(url, { signal: ctrl.signal, credentials: "omit" });
+    const res = await httpFetch(url, {
+      signal: ctrl.signal,
+      credentials: "omit",
+    });
     if (!res.ok) throw new Error(`The server answered ${res.status}.`);
     if (!res.body) throw new Error("This browser can’t stream downloads.");
 
@@ -137,7 +142,10 @@ async function run(id: string, url: string) {
         "This isn’t an EPUB. The link returned a web page or another type of file.",
       );
     }
-
+    const bookId = await hashBook(data);
+    if (await getBookMeta(bookId)) {
+      throw new Error("This book is already in your library.");
+    }
     let meta: Awaited<ReturnType<typeof readMetadata>>;
     try {
       meta = await withTimeout(readMetadata(data), 30_000, "timeout");
@@ -147,7 +155,7 @@ async function run(id: string, url: string) {
 
     await saveBook(
       {
-        id: crypto.randomUUID(),
+        id: bookId,
         title: meta.title,
         author: meta.author,
         cover: meta.cover,

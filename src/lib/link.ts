@@ -1,3 +1,4 @@
+import { httpFetch } from "./http";
 export const MAX_BYTES = 200 * 1024 * 1024; // 200 MB, the file is held in memory
 
 export type LinkErrorKind =
@@ -91,7 +92,7 @@ async function request(u: URL, method: "HEAD" | "GET", signal: AbortSignal) {
     ctrl.abort();
   }, 15_000);
   try {
-    const res = await fetch(u, {
+    const res = await httpFetch(u, {
       method,
       signal: ctrl.signal,
       credentials: "omit",
