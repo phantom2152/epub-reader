@@ -169,6 +169,10 @@ export default function Reader({
     scheduleControlsFade();
   }
 
+  function pageTurnStarted() {
+    revealControls();
+  }
+
   function holdControlsVisible() {
     clearControlsTimer();
     setControlsVisible(true);
@@ -178,7 +182,6 @@ export default function Reader({
     if (sidebarOpen || settingsOpen || hasKeyboardFocusInControls()) {
       holdControlsVisible();
     } else {
-      setControlsVisible(true);
       scheduleControlsFade();
     }
     return clearControlsTimer;
@@ -241,10 +244,55 @@ export default function Reader({
         doc
           .querySelectorAll("a[href]")
           .forEach((a) => a.setAttribute("tabindex", "-1"));
-        doc.addEventListener("pointermove", revealControls, { passive: true });
+        doc.addEventListener(
+          "pointermove",
+          (event: PointerEvent) => {
+            if (
+              event.pointerType === "touch" &&
+              settingsRef.current.layout === "scroll"
+            ) {
+              return;
+            }
+            revealControls();
+          },
+          { passive: true },
+        );
         doc.addEventListener("pointerdown", revealControls, { passive: true });
         doc.addEventListener("touchstart", revealControls, { passive: true });
-        doc.addEventListener("keydown", revealControls);
+        doc.addEventListener("keydown", (event: KeyboardEvent) => {
+          if (event.key === "Tab") revealControls();
+        });
+      });
+
+      let swipeStart: { x: number; y: number } | null = null;
+      rendition.on("touchstart", (event: TouchEvent) => {
+        const touch = event.touches.length === 1 ? event.touches[0] : null;
+        swipeStart = touch
+          ? { x: touch.clientX, y: touch.clientY }
+          : null;
+      });
+      rendition.on("touchmove", (event: TouchEvent) => {
+        if (
+          settingsRef.current.layout === "scroll" ||
+          !swipeStart ||
+          event.touches.length !== 1
+        ) {
+          return;
+        }
+        const touch = event.touches[0];
+        if (!touch) return;
+
+        const deltaX = touch.clientX - swipeStart.x;
+        const deltaY = touch.clientY - swipeStart.y;
+        if (Math.abs(deltaX) < 10 || Math.abs(deltaX) <= Math.abs(deltaY)) {
+          return;
+        }
+
+        swipeStart = null;
+        pageTurnStarted();
+      });
+      rendition.on("touchend", () => {
+        swipeStart = null;
       });
 
       let lastCfi = "";
@@ -410,14 +458,14 @@ export default function Reader({
         case "L":
           // arrows move between sidebar tabs instead
           if (t?.closest('[role="tablist"]')) return;
-          renditionRef.current?.next();
+          turnPage("next");
           break;
         case "ArrowLeft":
         case "j":
         case "J":
           // arrows move between sidebar tabs instead
           if (t?.closest('[role="tablist"]')) return;
-          renditionRef.current?.prev();
+          turnPage("prev");
           break;
         case "b":
         case "B":
@@ -426,7 +474,6 @@ export default function Reader({
             ...state,
             sidebarOpen: !state.sidebarOpen,
           }));
-          revealControls();
           break;
       }
     };
@@ -567,6 +614,14 @@ export default function Reader({
     requestAnimationFrame(() => searchInputRef.current?.focus());
   }
 
+  function turnPage(direction: "next" | "prev") {
+    const rendition = renditionRef.current;
+    if (!rendition) return;
+    pageTurnStarted();
+    if (direction === "next") void rendition.next();
+    else void rendition.prev();
+  }
+
   return (
     <div
       className="reader-chrome relative flex h-screen flex-col bg-zinc-950 text-zinc-100"
@@ -574,7 +629,9 @@ export default function Reader({
       onPointerMove={revealControls}
       onPointerDown={revealControls}
       onTouchStart={revealControls}
-      onKeyDownCapture={revealControls}
+      onKeyDownCapture={(event) => {
+        if (event.key === "Tab") revealControls();
+      }}
     >
       <div
         ref={controlsRef}
@@ -641,7 +698,7 @@ export default function Reader({
         <div className="reader-controls-bottom pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3">
           <div className="reader-glass pointer-events-auto flex items-center gap-1 rounded-full border p-1">
             <button
-              onClick={() => renditionRef.current?.prev()}
+              onClick={() => turnPage("prev")}
               aria-label="← Prev"
               title="← Prev"
               className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
@@ -654,7 +711,7 @@ export default function Reader({
                 : "Calculating pages…"}
             </span>
             <button
-              onClick={() => renditionRef.current?.next()}
+              onClick={() => turnPage("next")}
               aria-label="Next →"
               title="Next →"
               className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
