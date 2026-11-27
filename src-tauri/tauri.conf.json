@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "EpubReader",
   "mainBinaryName": "epub-reader",
-  "version": "0.1.0",
+  "version": "../package.json",
   "identifier": "com.phantom2152.epubreader",
   "build": {
     "frontendDist": "../dist",
