@@ -159,7 +159,7 @@ export default function LinkDialog({ onClose }: { onClose: () => void }) {
                 autoFocus
                 onClick={() => add(ready)}
                 disabled={tooBig}
-                className="rounded bg-indigo-600 px-4 py-1.5 text-sm font-medium hover:bg-indigo-500 disabled:opacity-50"
+                className="rounded bg-indigo-600 px-4 py-1.5 text-sm font-medium text-[#fff] hover:bg-indigo-500 disabled:opacity-50"
               >
                 Add to library
               </button>
@@ -203,7 +203,7 @@ export default function LinkDialog({ onClose }: { onClose: () => void }) {
               <button
                 onClick={check}
                 disabled={!url.trim() || phase.kind === "checking"}
-                className="rounded bg-indigo-600 px-4 py-1.5 text-sm font-medium hover:bg-indigo-500 disabled:opacity-50"
+                className="rounded bg-indigo-600 px-4 py-1.5 text-sm font-medium text-[#fff] hover:bg-indigo-500 disabled:opacity-50"
               >
                 Check link
               </button>

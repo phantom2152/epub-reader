@@ -55,7 +55,7 @@ export default function ConfirmDialog({
               ref.current?.close(); // close first so focus returns to the trigger
               onConfirm();
             }}
-            className={`rounded px-4 py-1.5 text-sm font-medium ${
+            className={`rounded px-4 py-1.5 text-sm font-medium text-[#fff] ${
               danger
                 ? "bg-red-600 hover:bg-red-500"
                 : "bg-indigo-600 hover:bg-indigo-500"

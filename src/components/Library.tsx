@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { EllipsisVertical } from "lucide-react";
+import { EllipsisVertical, Monitor, Moon, Sun } from "lucide-react";
 import {
   deleteBook,
   getBookFile,
@@ -15,6 +15,7 @@ import { onBookAdded } from "../lib/downloads";
 import AddMenu from "./AddMenu";
 import LinkDialog from "./LinkDialog";
 import { hashBook } from "../lib/hash";
+import type { AppTheme } from "../lib/app-theme";
 
 function Cover({ blob, title }: { blob: Blob | null; title: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -89,7 +90,7 @@ function BookMenu({
       <button
         popoverTarget={id}
         aria-label={`Options for ${book.title}`}
-        className="card-menu-btn menu-trigger flex h-7 w-7 items-center justify-center rounded bg-black/70 text-lg leading-none text-white transition-opacity motion-reduce:transition-none hover:bg-black/90"
+        className="card-menu-btn menu-trigger flex h-7 w-7 items-center justify-center rounded bg-black/70 text-lg leading-none text-[#fff] transition-opacity motion-reduce:transition-none hover:bg-black/90"
       >
         <EllipsisVertical size={18} aria-hidden="true" />
       </button>
@@ -127,7 +128,27 @@ function BookMenu({
   );
 }
 
-export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
+export default function Library({
+  onOpen,
+  appTheme,
+  onAppThemeChange,
+}: {
+  onOpen: (id: string) => void;
+  appTheme: AppTheme;
+  onAppThemeChange: (theme: AppTheme) => void;
+}) {
+  const nextTheme: Record<AppTheme, AppTheme> = {
+    light: "dark",
+    dark: "system",
+    system: "light",
+  };
+  const themeLabels: Record<AppTheme, string> = {
+    light: "Light",
+    dark: "Dark",
+    system: "System",
+  };
+  const ThemeIcon =
+    appTheme === "light" ? Sun : appTheme === "dark" ? Moon : Monitor;
   const [books, setBooks] = useState<BookMeta[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -272,13 +293,24 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       onDrop={onDrop}
     >
       <div className="mx-auto max-w-5xl p-6">
-        <header className="mb-6 flex items-center justify-between">
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold">Library</h1>
-          <AddMenu
-            busy={busy}
-            onDevice={() => inputRef.current?.click()}
-            onLink={() => setLinkOpen(true)}
-          />
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onAppThemeChange(nextTheme[appTheme])}
+              aria-label={`Current theme: ${themeLabels[appTheme]}. Switch to ${themeLabels[nextTheme[appTheme]]}.`}
+              title={`Theme: ${themeLabels[appTheme]} (click for ${themeLabels[nextTheme[appTheme]]})`}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-700 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            >
+              <ThemeIcon size={18} aria-hidden="true" />
+            </button>
+            <AddMenu
+              busy={busy}
+              onDevice={() => inputRef.current?.click()}
+              onLink={() => setLinkOpen(true)}
+            />
+          </div>
           <input
             ref={inputRef}
             type="file"

@@ -34,6 +34,7 @@ import { makeChapterLabeler, searchBook, type SearchHit } from "../lib/search";
 import Toc, { type TocItem } from "./Toc";
 import SettingsPanel from "./SettingsPanel";
 import SearchPanel from "./SearchPanel";
+import DownloadTray from "./DownloadTray";
 import { INVERT_FILTER } from "../lib/fonts";
 
 interface Progress {
@@ -689,6 +690,7 @@ export default function Reader({
           </button>
         </div>
       </footer>
+      <DownloadTray />
     </div>
   );
 }
