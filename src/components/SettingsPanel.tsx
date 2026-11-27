@@ -47,7 +47,7 @@ export default function SettingsPanel({
       ref={ref}
       popover="auto"
       onToggle={(e) => onOpenChange(e.newState === "open")}
-      className="menu-popover max-h-[80vh] w-72 overflow-y-auto rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-zinc-100 shadow-xl"
+      className="reader-glass menu-popover max-h-[80vh] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border p-4 text-zinc-100 shadow-xl"
     >
       <p className="mb-2 text-xs uppercase tracking-wide text-zinc-400">
         Background
@@ -61,7 +61,7 @@ export default function SettingsPanel({
             title={t.name}
             className={`h-10 rounded border-2 text-sm font-semibold ${
               settings.themeId === t.id
-                ? "border-indigo-500"
+                ? "reader-panel-selected"
                 : "border-zinc-700"
             }`}
             style={{ backgroundColor: t.bg, color: t.fg }}
@@ -74,7 +74,9 @@ export default function SettingsPanel({
           aria-label="Custom"
           title="Custom"
           className={`h-10 rounded border-2 text-sm font-semibold ${
-            isCustom ? "border-indigo-500" : "border-dashed border-zinc-600"
+            isCustom
+              ? "reader-panel-selected border-dashed"
+              : "border-dashed border-zinc-600"
           }`}
           style={{ backgroundColor: custom.bg, color: custom.fg }}
         >
@@ -100,7 +102,7 @@ export default function SettingsPanel({
               type="checkbox"
               checked={settings.autoFg}
               onChange={(e) => set({ autoFg: e.target.checked })}
-              className="h-4 w-4 cursor-pointer accent-indigo-500"
+              className="reader-panel-accent h-4 w-4 cursor-pointer"
             />
           </label>
 
@@ -130,7 +132,7 @@ export default function SettingsPanel({
           type="checkbox"
           checked={settings.invert}
           onChange={(e) => set({ invert: e.target.checked })}
-          className="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-indigo-500"
+          className="reader-panel-accent mt-1 h-4 w-4 shrink-0 cursor-pointer"
         />
       </label>
 
@@ -145,7 +147,7 @@ export default function SettingsPanel({
             title={l.hint}
             className={`rounded border-2 px-2 py-1.5 text-sm ${
               settings.layout === l.id
-                ? "border-indigo-500 bg-zinc-800 text-white"
+                ? "reader-panel-selected bg-zinc-800 text-white"
                 : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"
             }`}
           >
@@ -166,7 +168,7 @@ export default function SettingsPanel({
             style={{ fontFamily: f.stack ?? "inherit" }}
             className={`truncate rounded border-2 px-2 py-1.5 text-sm ${
               settings.fontId === f.id
-                ? "border-indigo-500 bg-zinc-800 text-white"
+                ? "reader-panel-selected bg-zinc-800 text-white"
                 : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"
             }`}
           >
@@ -237,7 +239,7 @@ export default function SettingsPanel({
             onClick={() => set({ pageWidth: w.id })}
             className={`rounded border-2 px-2 py-1.5 text-sm ${
               settings.pageWidth === w.id
-                ? "border-indigo-500 bg-zinc-800 text-white"
+                ? "reader-panel-selected bg-zinc-800 text-white"
                 : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"
             }`}
           >

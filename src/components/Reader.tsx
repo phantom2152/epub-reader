@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import ePub, { type Book, type Rendition } from "epubjs";
 import {
   ChevronLeft,
@@ -20,14 +26,11 @@ import {
   getTheme,
   isLightBg,
   layoutOptions,
-  loadReaderUiState,
   loadSettings,
   pageMaxWidth,
   registerTypography,
-  saveReaderUiState,
   saveSettings,
   type Layout,
-  type ReaderUiState,
   type Settings,
 } from "../lib/settings";
 import { makeChapterLabeler, searchBook, type SearchHit } from "../lib/search";
@@ -68,6 +71,7 @@ function readerChromeStyle(bg: string, fg: string): CSSProperties {
     "--reader-chrome-surface": mixColor(bg, fg, 0.06),
     "--reader-chrome-border": mixColor(bg, fg, 0.24),
     "--reader-chrome-hover": mixColor(bg, fg, 0.12),
+    "--reader-chrome-accent": mixColor(bg, fg, 0.68),
     "--reader-chrome-muted": mixColor(bg, fg, 0.54),
     "--reader-chrome-text": fg,
     "--color-zinc-950": bg,
@@ -101,6 +105,8 @@ export default function Reader({
   const isResizingRef = useRef(false);
   const bookRef = useRef<Book | null>(null);
   const settingsPopRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const highlightRef = useRef<string | null>(null);
   const [title, setTitle] = useState("");
@@ -110,10 +116,8 @@ export default function Reader({
   const [toc, setToc] = useState<TocItem[]>([]);
   const [activeHref, setActiveHref] = useState("");
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [readerUi, setReaderUi] = useState<ReaderUiState>(() =>
-    loadReaderUiState(window.innerWidth >= 768),
-  );
-  const { sidebarOpen } = readerUi;
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarOpenRef = useRef(sidebarOpen);
   const [tab, setTab] = useState<"toc" | "search">("toc");
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -131,6 +135,11 @@ export default function Reader({
   const chromeFg = settings.invert ? invertColor(theme.fg) : theme.fg;
   const chromeStyle = readerChromeStyle(chromeBg, chromeFg);
   panelsOpenRef.current = sidebarOpen || settingsOpen;
+  sidebarOpenRef.current = sidebarOpen;
+
+  const closeSidebar = useCallback(() => {
+    setSidebarOpen(false);
+  }, []);
 
   function clearControlsTimer() {
     if (controlsTimerRef.current === null) return;
@@ -332,6 +341,7 @@ export default function Reader({
       // the book is in an iframe, so clicks/keys inside it need their own handlers
       rendition.on("click", () => {
         settingsPopRef.current?.hidePopover();
+        if (sidebarOpenRef.current) closeSidebar();
         revealControls();
       });
 
@@ -396,10 +406,26 @@ export default function Reader({
   }, [settings]);
 
   useEffect(() => {
-    saveReaderUiState(readerUi);
-  }, [readerUi]);
+    if (!sidebarOpen) return;
 
-  // re-layout the book whenever its container changes size (sidebar toggle, layout change, etc.)
+    function closeOnOutsidePointer(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (
+        sidebarRef.current?.contains(target) ||
+        sidebarToggleRef.current?.contains(target)
+      ) {
+        return;
+      }
+      closeSidebar();
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () =>
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [sidebarOpen, closeSidebar]);
+
+  // re-layout the book whenever its container changes size
   useEffect(() => {
     const el = viewerRef.current;
     if (!el) return;
@@ -435,6 +461,7 @@ export default function Reader({
       if (e.key === "Escape") {
         // Settings is a native popover, so close it explicitly on Escape.
         if (settingsOpenRef.current) settingsPopRef.current?.hidePopover();
+        else if (sidebarOpenRef.current) closeSidebar();
         return;
       }
 
@@ -470,10 +497,7 @@ export default function Reader({
         case "b":
         case "B":
           e.preventDefault();
-          setReaderUi((state) => ({
-            ...state,
-            sidebarOpen: !state.sidebarOpen,
-          }));
+          setSidebarOpen((open) => !open);
           break;
       }
     };
@@ -532,7 +556,7 @@ export default function Reader({
     }
 
     if (window.innerWidth < 768) {
-      setReaderUi((state) => ({ ...state, sidebarOpen: false }));
+      setSidebarOpen(false);
     }
   }
 
@@ -588,7 +612,7 @@ export default function Reader({
       console.warn("Could not highlight search result", e);
     }
     if (window.innerWidth < 768) {
-      setReaderUi((state) => ({ ...state, sidebarOpen: false }));
+      setSidebarOpen(false);
     }
   }
 
@@ -608,7 +632,7 @@ export default function Reader({
   }
 
   function openSearch() {
-    setReaderUi((state) => ({ ...state, sidebarOpen: true }));
+    setSidebarOpen(true);
     setTab("search");
     revealControls();
     requestAnimationFrame(() => searchInputRef.current?.focus());
@@ -644,11 +668,9 @@ export default function Reader({
         <header className="reader-controls-top pointer-events-none fixed inset-x-0 z-30 flex items-start justify-between px-3 sm:px-5">
           <div className="reader-glass pointer-events-auto flex items-center gap-0.5 rounded-full border p-1">
             <button
+              ref={sidebarToggleRef}
               onClick={() => {
-                setReaderUi((state) => ({
-                  ...state,
-                  sidebarOpen: !state.sidebarOpen,
-                }));
+                setSidebarOpen((open) => !open);
                 revealControls();
               }}
               aria-label="Toggle sidebar"
@@ -725,7 +747,9 @@ export default function Reader({
       <div className="flex min-h-0 flex-1">
         {/* always mounted (just hidden), so search results and TOC state survive toggling */}
         <aside
-          className={`w-72 shrink-0 flex-col border-r border-zinc-800 ${
+          ref={sidebarRef}
+          aria-label="Reader sidebar"
+          className={`reader-glass reader-sidebar fixed z-40 flex-col overflow-hidden rounded-xl border p-2 shadow-xl ${
             sidebarOpen ? "flex" : "hidden"
           }`}
         >
@@ -733,7 +757,7 @@ export default function Reader({
             role="tablist"
             aria-label="Sidebar"
             onKeyDown={onTabKey}
-            className="flex border-b border-zinc-800 text-sm"
+            className="flex shrink-0 border-b border-zinc-800 text-sm"
           >
             {(["toc", "search"] as const).map((t) => (
               <button
@@ -744,9 +768,9 @@ export default function Reader({
                 aria-controls={`panel-${t}`}
                 tabIndex={tab === t ? 0 : -1}
                 onClick={() => setTab(t)}
-                className={`flex-1 px-3 py-2 ${
+                className={`flex-1 border-b-2 border-transparent px-3 py-2 ${
                   tab === t
-                    ? "border-b-2 border-indigo-500 text-white"
+                    ? "reader-sidebar-tab-active"
                     : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >

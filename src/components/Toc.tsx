@@ -58,9 +58,9 @@ function TocNode({
         )}
         <button
           onClick={() => onSelect(item.href)}
-          className={`flex-1 rounded px-2 py-1 text-left text-sm hover:bg-zinc-800 ${
+          className={`reader-toc-link flex-1 rounded px-2 py-1 text-left text-sm ${
             isActive
-              ? "bg-zinc-800 font-medium text-indigo-400"
+              ? "reader-toc-link-active font-medium"
               : "text-zinc-300"
           }`}
         >

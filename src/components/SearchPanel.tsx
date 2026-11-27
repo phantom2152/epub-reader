@@ -108,7 +108,7 @@ export default function SearchPanel({
 
   return (
     <div>
-      <div className="sticky top-0 z-1 bg-zinc-950 pb-2">
+      <div className="reader-panel-sticky sticky top-0 z-1 pb-2">
         <div className="flex gap-1">
           <input
             ref={inputRef}
@@ -121,12 +121,12 @@ export default function SearchPanel({
             }}
             placeholder="Search in book…"
             enterKeyHint="search"
-            className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm outline-none focus:border-indigo-500"
+            className="reader-panel-input min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-100 outline-none placeholder:text-zinc-500"
           />
           {status === "searching" ? (
             <button
               onClick={stop}
-              className="rounded bg-zinc-800 px-2 text-sm hover:bg-zinc-700"
+              className="rounded bg-zinc-800 px-2 text-sm text-zinc-100 hover:bg-zinc-700"
             >
               Stop
             </button>
@@ -134,7 +134,7 @@ export default function SearchPanel({
             <button
               onClick={run}
               disabled={query.trim().length < MIN_QUERY}
-              className="rounded bg-indigo-600 px-2 text-sm text-[#fff] hover:bg-indigo-500 disabled:opacity-40"
+              className="rounded bg-zinc-800 px-2 text-sm text-zinc-100 hover:bg-zinc-700 disabled:opacity-40"
             >
               Go
             </button>

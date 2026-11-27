@@ -59,6 +59,56 @@ dialog::backdrop {
   outline-offset: 2px;
 }
 
+.reader-sidebar {
+  left: 0.75rem;
+  top: calc(env(safe-area-inset-top, 0px) + 4.25rem);
+  width: min(18rem, calc(100vw - 1.5rem));
+  max-height: calc(
+    100vh - env(safe-area-inset-top, 0px) -
+      env(safe-area-inset-bottom, 0px) - 8.5rem
+  );
+  max-height: calc(
+    100dvh - env(safe-area-inset-top, 0px) -
+      env(safe-area-inset-bottom, 0px) - 8.5rem
+  );
+}
+
+.reader-sidebar-tab-active {
+  border-color: var(--reader-chrome-accent);
+  color: var(--reader-chrome-text);
+}
+
+.reader-toc-link {
+  border-left: 2px solid transparent;
+}
+
+.reader-toc-link:hover {
+  background-color: var(--reader-chrome-hover);
+  color: var(--reader-chrome-text);
+}
+
+.reader-toc-link-active {
+  border-left-color: var(--reader-chrome-accent);
+  background-color: var(--reader-chrome-hover);
+  color: var(--reader-chrome-text);
+}
+
+.reader-panel-selected {
+  border-color: var(--reader-chrome-accent);
+}
+
+.reader-panel-accent {
+  accent-color: var(--reader-chrome-accent);
+}
+
+.reader-panel-input:focus {
+  border-color: var(--reader-chrome-accent);
+}
+
+.reader-panel-sticky {
+  background-color: var(--reader-chrome-surface);
+}
+
 .reader-controls {
   opacity: 1;
   visibility: visible;
