@@ -8,7 +8,10 @@ export interface TocItem {
   subitems?: TocItem[];
 }
 
-function hasActiveDescendant(item: TocItem, active: TocItem | null) {
+function hasActiveDescendant(
+  item: TocItem,
+  active: TocItem | null,
+): boolean {
   return (
     !!active &&
     (item.subitems ?? []).some(

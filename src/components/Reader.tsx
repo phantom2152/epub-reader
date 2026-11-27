@@ -55,7 +55,8 @@ interface ReaderLocation {
   end: { index: number; href: string; cfi: string };
 }
 
-type TocOverride = Omit<TocBoundary<TocItem>, "cfi"> & {
+type TocOverride = Omit<TocBoundary<TocItem>, "spineIndex" | "cfi"> & {
+  spineIndex: number | null;
   cfi: string | null;
 };
 

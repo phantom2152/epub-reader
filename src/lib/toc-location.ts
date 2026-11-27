@@ -46,6 +46,7 @@ function fragmentFromHref(href: string) {
 }
 
 export class TocLocationResolver<T extends TocItemLike> {
+  private readonly book: Book;
   private readonly spine: Spine;
   private readonly entries: TocEntry<T>[] = [];
   private readonly entriesByItem = new Map<T, TocEntry<T>>();
@@ -56,10 +57,8 @@ export class TocLocationResolver<T extends TocItemLike> {
   >();
   private readonly cfi = new EpubCFI();
 
-  constructor(
-    private readonly book: Book,
-    items: readonly T[],
-  ) {
+  constructor(book: Book, items: readonly T[]) {
+    this.book = book;
     this.spine = book.spine as unknown as Spine;
 
     let order = 0;
