@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import ePub, { type Book, type Rendition } from "epubjs";
 import {
+  ChevronLeft,
+  ChevronRight,
   Maximize,
   Menu,
   Minimize,
@@ -43,6 +45,48 @@ interface Progress {
   percent: number;
 }
 
+function mixColor(from: string, to: string, amount: number) {
+  const a = [1, 3, 5].map((i) => parseInt(from.slice(i, i + 2), 16));
+  const b = [1, 3, 5].map((i) => parseInt(to.slice(i, i + 2), 16));
+  return `#${a
+    .map((channel, i) =>
+      Math.round(channel + (b[i] - channel) * amount)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+function invertColor(color: string) {
+  return `#${[1, 3, 5]
+    .map((i) =>
+      (255 - parseInt(color.slice(i, i + 2), 16)).toString(16).padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+function readerChromeStyle(bg: string, fg: string): CSSProperties {
+  return {
+    "--reader-chrome-surface": mixColor(bg, fg, 0.06),
+    "--reader-chrome-border": mixColor(bg, fg, 0.24),
+    "--reader-chrome-hover": mixColor(bg, fg, 0.12),
+    "--reader-chrome-muted": mixColor(bg, fg, 0.54),
+    "--reader-chrome-text": fg,
+    "--color-zinc-950": bg,
+    "--color-zinc-900": mixColor(bg, fg, 0.04),
+    "--color-zinc-800": mixColor(bg, fg, 0.1),
+    "--color-zinc-700": mixColor(bg, fg, 0.2),
+    "--color-zinc-600": mixColor(bg, fg, 0.32),
+    "--color-zinc-500": mixColor(bg, fg, 0.44),
+    "--color-zinc-400": mixColor(bg, fg, 0.56),
+    "--color-zinc-300": mixColor(fg, bg, 0.18),
+    "--color-zinc-200": mixColor(fg, bg, 0.1),
+    "--color-zinc-100": fg,
+    "--color-white": fg,
+    colorScheme: isLightBg(bg) ? "light" : "dark",
+  } as CSSProperties;
+}
+
 export default function Reader({
   bookId,
   onBack,
@@ -75,15 +119,79 @@ export default function Reader({
   const [tab, setTab] = useState<"toc" | "search">("toc");
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [peek, setPeek] = useState(false); // header/footer temporarily shown in focus mode
+  const [controlsVisible, setControlsVisible] = useState(
+    () => !readerUi.focus,
+  );
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const controlsTimerRef = useRef<number | null>(null);
+  const panelsOpenRef = useRef(sidebarOpen || settingsOpen);
   const settingsOpenRef = useRef(false);
   const settingsRef = useRef(settings);
   const layoutRef = useRef<Layout>(settings.layout); // layout the rendition currently uses
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
 
   const theme = getTheme(settings);
-  const chromeLight = isLightBg(theme.bg) !== settings.invert;
-  const chromeHidden = focus && !peek && !settingsOpen;
+  const chromeBg = settings.invert ? invertColor(theme.bg) : theme.bg;
+  const chromeFg = settings.invert ? invertColor(theme.fg) : theme.fg;
+  const chromeStyle = readerChromeStyle(chromeBg, chromeFg);
+  panelsOpenRef.current = sidebarOpen || settingsOpen;
+
+  function clearControlsTimer() {
+    if (controlsTimerRef.current === null) return;
+    window.clearTimeout(controlsTimerRef.current);
+    controlsTimerRef.current = null;
+  }
+
+  function hasKeyboardFocusInControls() {
+    const active = document.activeElement;
+    return (
+      !!active &&
+      !!controlsRef.current?.contains(active) &&
+      active.matches(":focus-visible")
+    );
+  }
+
+  function scheduleControlsFade() {
+    clearControlsTimer();
+    if (panelsOpenRef.current || hasKeyboardFocusInControls()) {
+      setControlsVisible(true);
+      return;
+    }
+
+    controlsTimerRef.current = window.setTimeout(() => {
+      controlsTimerRef.current = null;
+      if (panelsOpenRef.current || hasKeyboardFocusInControls()) {
+        setControlsVisible(true);
+        return;
+      }
+      setControlsVisible(false);
+    }, 2600);
+  }
+
+  function revealControls() {
+    setControlsVisible(true);
+    scheduleControlsFade();
+  }
+
+  function holdControlsVisible() {
+    clearControlsTimer();
+    setControlsVisible(true);
+  }
+
+  useEffect(() => {
+    if (sidebarOpen || settingsOpen || hasKeyboardFocusInControls()) {
+      holdControlsVisible();
+    } else if (focus) {
+      clearControlsTimer();
+      setControlsVisible(false);
+    } else {
+      setControlsVisible(true);
+      scheduleControlsFade();
+    }
+    return clearControlsTimer;
+  }, [focus, sidebarOpen, settingsOpen]);
+
+  useEffect(() => () => clearControlsTimer(), []);
 
   // Load the book and render it
   useEffect(() => {
@@ -136,9 +244,14 @@ export default function Reader({
       applySettings(rendition, settingsRef.current);
 
       rendition.hooks.content.register((contents: { document: Document }) => {
-        contents.document
+        const doc = contents.document;
+        doc
           .querySelectorAll("a[href]")
           .forEach((a) => a.setAttribute("tabindex", "-1"));
+        doc.addEventListener("pointermove", revealControls, { passive: true });
+        doc.addEventListener("pointerdown", revealControls, { passive: true });
+        doc.addEventListener("touchstart", revealControls, { passive: true });
+        doc.addEventListener("keydown", revealControls);
       });
 
       let lastCfi = "";
@@ -178,7 +291,7 @@ export default function Reader({
       // the book is in an iframe, so clicks/keys inside it need their own handlers
       rendition.on("click", () => {
         settingsPopRef.current?.hidePopover();
-        setPeek(false);
+        revealControls();
       });
 
       await rendition.started;
@@ -281,7 +394,10 @@ export default function Reader({
       if (e.key === "Escape") {
         // settings open: close it, otherwise leave focus mode
         if (settingsOpenRef.current) settingsPopRef.current?.hidePopover();
-        else setReaderUi((state) => ({ ...state, focus: false }));
+        else {
+          setReaderUi((state) => ({ ...state, focus: false }));
+          revealControls();
+        }
         return;
       }
 
@@ -318,7 +434,7 @@ export default function Reader({
         case "F":
           e.preventDefault();
           setReaderUi((state) => ({ ...state, focus: !state.focus }));
-          setPeek(false);
+          revealControls();
           break;
         case "b":
         case "B":
@@ -327,6 +443,7 @@ export default function Reader({
             ...state,
             sidebarOpen: !state.sidebarOpen,
           }));
+          revealControls();
           break;
       }
     };
@@ -463,100 +580,122 @@ export default function Reader({
   function openSearch() {
     setReaderUi((state) => ({ ...state, sidebarOpen: true }));
     setTab("search");
+    revealControls();
     requestAnimationFrame(() => searchInputRef.current?.focus());
   }
 
   return (
     <div
-      className={`flex h-screen flex-col bg-zinc-950 text-zinc-100 ${
-        chromeLight ? "chrome-light" : ""
-      }`}
+      className="reader-chrome relative flex h-screen flex-col bg-zinc-950 text-zinc-100"
+      style={chromeStyle}
+      onPointerMove={revealControls}
+      onPointerDown={revealControls}
+      onTouchStart={revealControls}
+      onKeyDownCapture={revealControls}
     >
-      {
-        <>
-          <div
-            onMouseEnter={() => setPeek(true)}
-            onClick={() => setPeek(true)}
-            className="fixed inset-x-0 top-0 z-20 h-3"
-          />
-          <div
-            onMouseEnter={() => setPeek(true)}
-            onClick={() => setPeek(true)}
-            className="fixed inset-x-0 bottom-0 z-20 h-3"
-          />
-        </>
-      }
-      <header
-        onMouseLeave={() => setPeek(false)}
-        className={`flex items-center gap-4 border-b border-zinc-800 px-4 py-2 ${
-          focus
-            ? `fixed inset-x-0 top-0 z-30 bg-zinc-950 transition-transform duration-200 motion-reduce:transition-none ${
-                chromeHidden ? "-translate-y-full" : "translate-y-0"
-              }`
-            : "relative"
+      <div
+        ref={controlsRef}
+        className={`reader-controls pointer-events-none fixed inset-0 z-30 ${
+          controlsVisible ? "is-visible" : "is-hidden"
         }`}
+        onFocusCapture={holdControlsVisible}
+        onBlurCapture={scheduleControlsFade}
       >
-        <button
-          onClick={() =>
-            setReaderUi((state) => ({
-              ...state,
-              sidebarOpen: !state.sidebarOpen,
-            }))
-          }
-          aria-label="Toggle sidebar"
-          className="rounded p-1 text-zinc-300 hover:text-white"
-        >
-          <Menu size={20} aria-hidden="true" />
-        </button>
-        <button
-          onClick={onBack}
-          className="text-sm text-indigo-400 hover:text-indigo-300"
-        >
-          ← Library
-        </button>
-        <h1 className="line-clamp-1 text-sm font-medium">{title}</h1>
-
-        <div className="ml-auto flex items-center gap-4">
-          <button
-            onClick={openSearch}
-            aria-label="Search in book"
-            className="rounded p-1 text-zinc-300 hover:text-white"
-          >
-            <Search size={20} aria-hidden="true" />
-          </button>
-          <button
-            onClick={() => {
-              setReaderUi((state) => ({ ...state, focus: !state.focus }));
-              setPeek(false);
-            }}
-            aria-label={focus ? "Exit focus mode" : "Enter focus mode"}
-            title={focus ? "Exit focus mode (F)" : "Focus mode (F)"}
-            className="rounded p-1 text-zinc-300 hover:text-white"
-          >
-            {focus ? (
-              <Minimize size={20} aria-hidden="true" />
-            ) : (
-              <Maximize size={20} aria-hidden="true" />
-            )}
-          </button>
-          <div style={{ "--anchor": "--settings-anchor" } as CSSProperties}>
+        <header className="reader-controls-top pointer-events-none fixed inset-x-0 z-30 flex items-start justify-between px-3 sm:px-5">
+          <div className="reader-glass pointer-events-auto flex items-center gap-0.5 rounded-full border p-1">
             <button
-              popoverTarget="settings-panel"
-              aria-label="Settings"
-              className="menu-trigger rounded p-1 text-zinc-300 hover:text-white"
+              onClick={() => {
+                setReaderUi((state) => ({
+                  ...state,
+                  sidebarOpen: !state.sidebarOpen,
+                }));
+                revealControls();
+              }}
+              aria-label="Toggle sidebar"
+              title="Toggle sidebar"
+              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
             >
-              <SettingsIcon size={20} aria-hidden="true" />
+              <Menu size={20} aria-hidden="true" />
             </button>
-            <SettingsPanel
-              id="settings-panel"
-              ref={settingsPopRef}
-              settings={settings}
-              onChange={setSettings}
-              onOpenChange={setSettingsOpen}
-            />
+            <button
+              onClick={onBack}
+              className="reader-glass-button rounded-full px-3 py-2 text-sm"
+            >
+              ← Library
+            </button>
+          </div>
+          <div className="reader-glass pointer-events-auto flex items-center gap-0.5 rounded-full border p-1">
+            <button
+              onClick={openSearch}
+              aria-label="Search in book"
+              title="Search in book"
+              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
+            >
+              <Search size={18} aria-hidden="true" />
+            </button>
+            <button
+              onClick={() => {
+                setReaderUi((state) => ({ ...state, focus: !state.focus }));
+                revealControls();
+              }}
+              aria-label={focus ? "Exit focus mode" : "Enter focus mode"}
+              title={focus ? "Exit focus mode (F)" : "Focus mode (F)"}
+              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
+            >
+              {focus ? (
+                <Minimize size={18} aria-hidden="true" />
+              ) : (
+                <Maximize size={18} aria-hidden="true" />
+              )}
+            </button>
+            <div style={{ "--anchor": "--settings-anchor" } as CSSProperties}>
+              <button
+                popoverTarget="settings-panel"
+                aria-label="Settings"
+                title="Settings"
+                className="menu-trigger reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
+              >
+                <SettingsIcon size={18} aria-hidden="true" />
+              </button>
+              <SettingsPanel
+                id="settings-panel"
+                ref={settingsPopRef}
+                settings={settings}
+                onChange={setSettings}
+                onOpenChange={setSettingsOpen}
+              />
+            </div>
+          </div>
+        </header>
+        <h1 className="reader-title pointer-events-none fixed left-1/2 z-30 w-[80vw] -translate-x-1/2 truncate text-center text-xs font-medium text-zinc-400">
+          {title}
+        </h1>
+        <div className="reader-controls-bottom pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3">
+          <div className="reader-glass pointer-events-auto flex items-center gap-1 rounded-full border p-1">
+            <button
+              onClick={() => renditionRef.current?.prev()}
+              aria-label="← Prev"
+              title="← Prev"
+              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
+            >
+              <ChevronLeft size={20} aria-hidden="true" />
+            </button>
+            <span className="whitespace-nowrap px-2 text-center text-xs text-zinc-400">
+              {progress
+                ? `Page ${progress.page} / ${progress.total} · ${progress.percent}%`
+                : "Calculating pages…"}
+            </span>
+            <button
+              onClick={() => renditionRef.current?.next()}
+              aria-label="Next →"
+              title="Next →"
+              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
+            >
+              <ChevronRight size={20} aria-hidden="true" />
+            </button>
           </div>
         </div>
-      </header>
+      </div>
 
       <div className="flex min-h-0 flex-1">
         {/* always mounted (just hidden), so search results and TOC state survive toggling */}
@@ -624,7 +763,11 @@ export default function Reader({
         >
           <div
             className="absolute inset-0 mx-auto px-6 py-4"
-            style={{ maxWidth: pageMaxWidth(settings) }}
+            style={{
+              maxWidth: pageMaxWidth(settings),
+              paddingTop: "calc(env(safe-area-inset-top, 0px) + 6.25rem)",
+              paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 5.25rem)",
+            }}
           >
             <div ref={viewerRef} className="h-full w-full" />
           </div>
@@ -647,49 +790,19 @@ export default function Reader({
         </div>
       </div>
 
-      <footer
-        onMouseLeave={() => setPeek(false)}
-        className={`border-t border-zinc-800 ${
-          focus
-            ? `fixed inset-x-0 bottom-0 z-30 bg-zinc-950 transition-transform duration-200 motion-reduce:transition-none ${
-                chromeHidden ? "translate-y-full" : "translate-y-0"
-              }`
-            : ""
-        }`}
+      <div
+        role="progressbar"
+        aria-label="Reading progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress?.percent ?? 0}
+        className="fixed inset-x-0 bottom-0 z-40 h-0.5 bg-zinc-800"
       >
         <div
-          role="progressbar"
-          aria-label="Reading progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress?.percent ?? 0}
-          className="h-0.5 bg-zinc-800"
-        >
-          <div
-            className="h-full bg-indigo-500 transition-[width] motion-reduce:transition-none"
-            style={{ width: `${progress?.percent ?? 0}%` }}
-          />
-        </div>
-        <div className="flex items-center justify-between px-4 py-2">
-          <button
-            onClick={() => renditionRef.current?.prev()}
-            className="rounded bg-zinc-800 px-4 py-1.5 text-sm hover:bg-zinc-700"
-          >
-            ← Prev
-          </button>
-          <span className="text-xs text-zinc-400">
-            {progress
-              ? `Page ${progress.page} / ${progress.total} · ${progress.percent}%`
-              : "Calculating pages…"}
-          </span>
-          <button
-            onClick={() => renditionRef.current?.next()}
-            className="rounded bg-zinc-800 px-4 py-1.5 text-sm hover:bg-zinc-700"
-          >
-            Next →
-          </button>
-        </div>
-      </footer>
+          className="h-full bg-indigo-500 transition-[width] motion-reduce:transition-none"
+          style={{ width: `${progress?.percent ?? 0}%` }}
+        />
+      </div>
       <DownloadTray />
     </div>
   );
