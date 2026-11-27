@@ -98,6 +98,7 @@ function App() {
           <Library
             onOpen={openBook}
             appTheme={appTheme}
+            resolvedTheme={resolvedTheme}
             onAppThemeChange={changeAppTheme}
           />
           <DownloadTray />
