@@ -6,6 +6,7 @@ import {
   listBooks,
   saveBook,
   setFinished,
+  getBookMeta,
   type BookMeta,
 } from "../lib/storage";
 import { readMetadata } from "../lib/epub";
@@ -13,6 +14,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import { onBookAdded } from "../lib/downloads";
 import AddMenu from "./AddMenu";
 import LinkDialog from "./LinkDialog";
+import { hashBook } from "../lib/hash";
 
 function Cover({ blob, title }: { blob: Blob | null; title: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -169,10 +171,16 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       }
       try {
         const data = await file.arrayBuffer();
+        const id = await hashBook(data);
+        const bookMeta = await getBookMeta(id);
+        if (bookMeta) {
+          errors.push(`"${bookMeta.title}" is already in your library`);
+          continue;
+        }
         const { title, author, cover } = await readMetadata(data);
         await saveBook(
           {
-            id: crypto.randomUUID(),
+            id,
             title,
             author,
             cover,
