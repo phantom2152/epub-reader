@@ -1,9 +1,15 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import ePub, { type Book, type Rendition } from "epubjs";
 import {
-  Maximize,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import ePub, { EpubCFI, type Book, type Rendition } from "epubjs";
+import {
+  ChevronLeft,
+  ChevronRight,
   Menu,
-  Minimize,
   Search,
   Settings as SettingsIcon,
 } from "lucide-react";
@@ -20,26 +26,81 @@ import {
   getTheme,
   isLightBg,
   layoutOptions,
-  loadReaderUiState,
   loadSettings,
   pageMaxWidth,
   registerTypography,
-  saveReaderUiState,
   saveSettings,
   type Layout,
-  type ReaderUiState,
   type Settings,
 } from "../lib/settings";
 import { makeChapterLabeler, searchBook, type SearchHit } from "../lib/search";
+import {
+  TocLocationResolver,
+  type TocBoundary,
+} from "../lib/toc-location";
 import Toc, { type TocItem } from "./Toc";
 import SettingsPanel from "./SettingsPanel";
 import SearchPanel from "./SearchPanel";
+import DownloadTray from "./DownloadTray";
 import { INVERT_FILTER } from "../lib/fonts";
 
 interface Progress {
   page: number;
   total: number;
   percent: number;
+}
+
+interface ReaderLocation {
+  start: { index: number; href: string; cfi: string };
+  end: { index: number; href: string; cfi: string };
+}
+
+type TocOverride = Omit<TocBoundary<TocItem>, "spineIndex" | "cfi"> & {
+  spineIndex: number | null;
+  cfi: string | null;
+};
+
+function mixColor(from: string, to: string, amount: number) {
+  const a = [1, 3, 5].map((i) => parseInt(from.slice(i, i + 2), 16));
+  const b = [1, 3, 5].map((i) => parseInt(to.slice(i, i + 2), 16));
+  return `#${a
+    .map((channel, i) =>
+      Math.round(channel + (b[i] - channel) * amount)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+function invertColor(color: string) {
+  return `#${[1, 3, 5]
+    .map((i) =>
+      (255 - parseInt(color.slice(i, i + 2), 16)).toString(16).padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+function readerChromeStyle(bg: string, fg: string): CSSProperties {
+  return {
+    "--reader-chrome-surface": mixColor(bg, fg, 0.06),
+    "--reader-chrome-border": mixColor(bg, fg, 0.24),
+    "--reader-chrome-hover": mixColor(bg, fg, 0.12),
+    "--reader-chrome-accent": mixColor(bg, fg, 0.68),
+    "--reader-chrome-muted": mixColor(bg, fg, 0.54),
+    "--reader-chrome-text": fg,
+    "--color-zinc-950": bg,
+    "--color-zinc-900": mixColor(bg, fg, 0.04),
+    "--color-zinc-800": mixColor(bg, fg, 0.1),
+    "--color-zinc-700": mixColor(bg, fg, 0.2),
+    "--color-zinc-600": mixColor(bg, fg, 0.32),
+    "--color-zinc-500": mixColor(bg, fg, 0.44),
+    "--color-zinc-400": mixColor(bg, fg, 0.56),
+    "--color-zinc-300": mixColor(fg, bg, 0.18),
+    "--color-zinc-200": mixColor(fg, bg, 0.1),
+    "--color-zinc-100": fg,
+    "--color-white": fg,
+    colorScheme: isLightBg(bg) ? "light" : "dark",
+  } as CSSProperties;
 }
 
 export default function Reader({
@@ -58,6 +119,8 @@ export default function Reader({
   const isResizingRef = useRef(false);
   const bookRef = useRef<Book | null>(null);
   const settingsPopRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const highlightRef = useRef<string | null>(null);
   const [title, setTitle] = useState("");
@@ -65,29 +128,177 @@ export default function Reader({
     "loading",
   );
   const [toc, setToc] = useState<TocItem[]>([]);
-  const [activeHref, setActiveHref] = useState("");
+  const [activeTocItem, setActiveTocItem] = useState<TocItem | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [readerUi, setReaderUi] = useState<ReaderUiState>(() =>
-    loadReaderUiState(window.innerWidth >= 768),
-  );
-  const { sidebarOpen, focus } = readerUi;
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarOpenRef = useRef(sidebarOpen);
+  const tocResolverRef = useRef<TocLocationResolver<TocItem> | null>(null);
+  const tocOverrideRef = useRef<TocOverride | null>(null);
+  const locationRevisionRef = useRef(0);
+  const tocActionRevisionRef = useRef(0);
+  const cfiRef = useRef(new EpubCFI());
   const [tab, setTab] = useState<"toc" | "search">("toc");
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [peek, setPeek] = useState(false); // header/footer temporarily shown in focus mode
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const controlsTimerRef = useRef<number | null>(null);
+  const panelsOpenRef = useRef(sidebarOpen || settingsOpen);
   const settingsOpenRef = useRef(false);
   const settingsRef = useRef(settings);
   const layoutRef = useRef<Layout>(settings.layout); // layout the rendition currently uses
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
 
   const theme = getTheme(settings);
-  const chromeLight = isLightBg(theme.bg) !== settings.invert;
-  const chromeHidden = focus && !peek && !settingsOpen;
+  const chromeBg = settings.invert ? invertColor(theme.bg) : theme.bg;
+  const chromeFg = settings.invert ? invertColor(theme.fg) : theme.fg;
+  const chromeStyle = readerChromeStyle(chromeBg, chromeFg);
+  panelsOpenRef.current = sidebarOpen || settingsOpen;
+  sidebarOpenRef.current = sidebarOpen;
+
+  const closeSidebar = useCallback(() => {
+    setSidebarOpen(false);
+  }, []);
+
+  const clearTocSelection = useCallback((clearActive: boolean) => {
+    tocActionRevisionRef.current += 1;
+    tocOverrideRef.current = null;
+    if (clearActive) setActiveTocItem(null);
+  }, []);
+
+  function clearControlsTimer() {
+    if (controlsTimerRef.current === null) return;
+    window.clearTimeout(controlsTimerRef.current);
+    controlsTimerRef.current = null;
+  }
+
+  function hasKeyboardFocusInControls() {
+    const active = document.activeElement;
+    return (
+      !!active &&
+      !!controlsRef.current?.contains(active) &&
+      active.matches(":focus-visible")
+    );
+  }
+
+  function scheduleControlsFade() {
+    clearControlsTimer();
+    if (panelsOpenRef.current || hasKeyboardFocusInControls()) {
+      setControlsVisible(true);
+      return;
+    }
+
+    controlsTimerRef.current = window.setTimeout(() => {
+      controlsTimerRef.current = null;
+      if (panelsOpenRef.current || hasKeyboardFocusInControls()) {
+        setControlsVisible(true);
+        return;
+      }
+      setControlsVisible(false);
+    }, 2600);
+  }
+
+  function revealControls() {
+    setControlsVisible(true);
+    scheduleControlsFade();
+  }
+
+  function pageTurnStarted() {
+    clearTocSelection(false);
+    revealControls();
+  }
+
+  function holdControlsVisible() {
+    clearControlsTimer();
+    setControlsVisible(true);
+  }
+
+  useEffect(() => {
+    if (sidebarOpen || settingsOpen || hasKeyboardFocusInControls()) {
+      holdControlsVisible();
+    } else {
+      scheduleControlsFade();
+    }
+    return clearControlsTimer;
+  }, [sidebarOpen, settingsOpen]);
+
+  useEffect(() => () => clearControlsTimer(), []);
 
   // Load the book and render it
   useEffect(() => {
     let cancelled = false;
     let book: Book | null = null;
+    let activeTocRequest = 0;
+    let lastLocation: ReaderLocation | null = null;
+    let lastLocationSignature: string | null = null;
+
+    setToc([]);
+    setActiveTocItem(null);
+    tocResolverRef.current = null;
+    tocOverrideRef.current = null;
+    locationRevisionRef.current = 0;
+    tocActionRevisionRef.current += 1;
+
+    function updateActiveToc(location: ReaderLocation) {
+      const signature = [
+        `${location.start.index}:${location.start.cfi}`,
+        `${location.end.index}:${location.end.cfi}`,
+      ].join("|");
+      const positionChanged =
+        lastLocationSignature !== null &&
+        signature !== lastLocationSignature;
+      if (signature !== lastLocationSignature) {
+        locationRevisionRef.current += 1;
+        lastLocationSignature = signature;
+      }
+      lastLocation = location;
+
+      const override = tocOverrideRef.current;
+      if (override) {
+        const movedWhileResolving = override.cfi === null && positionChanged;
+        const scrolledAway =
+          override.cfi !== null &&
+          settingsRef.current.layout === "scroll" &&
+          (cfiRef.current.compare(location.start.cfi, override.cfi) > 0 ||
+            cfiRef.current.compare(override.cfi, location.end.cfi) > 0);
+        if (movedWhileResolving || scrolledAway) {
+          clearTocSelection(false);
+        } else {
+          setActiveTocItem(override.item);
+          return;
+        }
+      }
+
+      const resolver = tocResolverRef.current;
+      if (!resolver) return;
+      const request = ++activeTocRequest;
+      const actionRevision = tocActionRevisionRef.current;
+      void resolver
+        .resolveCurrent(location.start.index, location.start.cfi)
+        .then((item) => {
+          if (
+            cancelled ||
+            request !== activeTocRequest ||
+            actionRevision !== tocActionRevisionRef.current ||
+            tocOverrideRef.current
+          ) {
+            return;
+          }
+          setActiveTocItem(item);
+        })
+        .catch((error: unknown) => {
+          if (
+            cancelled ||
+            request !== activeTocRequest ||
+            actionRevision !== tocActionRevisionRef.current ||
+            tocOverrideRef.current
+          ) {
+            return;
+          }
+          console.warn("Could not resolve the active TOC entry", error);
+          setActiveTocItem(null);
+        });
+    }
 
     async function init() {
       const [data, meta] = await Promise.all([
@@ -108,15 +319,19 @@ export default function Reader({
       const b = ePub(data);
       book = b;
       bookRef.current = b;
+      b.loaded.navigation.then((nav) => {
+        if (cancelled) return;
+        const items = nav.toc as unknown as TocItem[];
+        tocResolverRef.current = new TocLocationResolver(b, items);
+        setToc(items);
+        if (lastLocation) updateActiveToc(lastLocation);
+      });
+
       b.spine.hooks.content.register((doc: Document) => {
         const meta = doc.createElement("meta");
         meta.setAttribute("http-equiv", "Content-Security-Policy");
         meta.setAttribute("content", "script-src 'none'");
         doc.querySelector("head")?.prepend(meta);
-      });
-
-      b.loaded.navigation.then((nav) => {
-        if (!cancelled) setToc(nav.toc as unknown as TocItem[]);
       });
 
       const lo = layoutOptions(settingsRef.current.layout);
@@ -135,9 +350,59 @@ export default function Reader({
       applySettings(rendition, settingsRef.current);
 
       rendition.hooks.content.register((contents: { document: Document }) => {
-        contents.document
+        const doc = contents.document;
+        doc
           .querySelectorAll("a[href]")
           .forEach((a) => a.setAttribute("tabindex", "-1"));
+        doc.addEventListener(
+          "pointermove",
+          (event: PointerEvent) => {
+            if (
+              event.pointerType === "touch" &&
+              settingsRef.current.layout === "scroll"
+            ) {
+              return;
+            }
+            revealControls();
+          },
+          { passive: true },
+        );
+        doc.addEventListener("pointerdown", revealControls, { passive: true });
+        doc.addEventListener("touchstart", revealControls, { passive: true });
+        doc.addEventListener("keydown", (event: KeyboardEvent) => {
+          if (event.key === "Tab") revealControls();
+        });
+      });
+
+      let swipeStart: { x: number; y: number } | null = null;
+      rendition.on("touchstart", (event: TouchEvent) => {
+        const touch = event.touches.length === 1 ? event.touches[0] : null;
+        swipeStart = touch
+          ? { x: touch.clientX, y: touch.clientY }
+          : null;
+      });
+      rendition.on("touchmove", (event: TouchEvent) => {
+        if (
+          settingsRef.current.layout === "scroll" ||
+          !swipeStart ||
+          event.touches.length !== 1
+        ) {
+          return;
+        }
+        const touch = event.touches[0];
+        if (!touch) return;
+
+        const deltaX = touch.clientX - swipeStart.x;
+        const deltaY = touch.clientY - swipeStart.y;
+        if (Math.abs(deltaX) < 10 || Math.abs(deltaX) <= Math.abs(deltaY)) {
+          return;
+        }
+
+        swipeStart = null;
+        pageTurnStarted();
+      });
+      rendition.on("touchend", () => {
+        swipeStart = null;
       });
 
       let lastCfi = "";
@@ -160,24 +425,30 @@ export default function Reader({
 
       rendition.on(
         "relocated",
-        (loc: { start: { cfi: string; href: string } }) => {
+        (loc: ReaderLocation) => {
           if (!isResizingRef.current) {
             anchorCfiRef.current = loc.start.cfi;
           }
           isResizingRef.current = false;
           lastCfi = loc.start.cfi;
           saveLocation(bookId, loc.start.cfi, percentOf(loc.start.cfi));
-          setActiveHref(loc.start.href);
           updateProgress();
+          updateActiveToc(loc);
         },
       );
 
       rendition.on("keydown", (e: KeyboardEvent) => keyRef.current(e));
 
       // the book is in an iframe, so clicks/keys inside it need their own handlers
-      rendition.on("click", () => {
+      rendition.on("click", (event: MouseEvent) => {
         settingsPopRef.current?.hidePopover();
-        setPeek(false);
+        if (sidebarOpenRef.current) closeSidebar();
+        const target = event.target as Element | null;
+        const href = target?.closest?.("a[href]")?.getAttribute("href");
+        if (href && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)) {
+          clearTocSelection(true);
+        }
+        revealControls();
       });
 
       await rendition.started;
@@ -218,6 +489,10 @@ export default function Reader({
 
     return () => {
       cancelled = true;
+      tocResolverRef.current = null;
+      tocOverrideRef.current = null;
+      locationRevisionRef.current += 1;
+      tocActionRevisionRef.current += 1;
       renditionReadyRef.current = false;
       renditionRef.current = null;
       bookRef.current = null;
@@ -241,10 +516,26 @@ export default function Reader({
   }, [settings]);
 
   useEffect(() => {
-    saveReaderUiState(readerUi);
-  }, [readerUi]);
+    if (!sidebarOpen) return;
 
-  // re-layout the book whenever its container changes size (sidebar toggle, layout change, etc.)
+    function closeOnOutsidePointer(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (
+        sidebarRef.current?.contains(target) ||
+        sidebarToggleRef.current?.contains(target)
+      ) {
+        return;
+      }
+      closeSidebar();
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () =>
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [sidebarOpen, closeSidebar]);
+
+  // re-layout the book whenever its container changes size
   useEffect(() => {
     const el = viewerRef.current;
     if (!el) return;
@@ -278,9 +569,9 @@ export default function Reader({
       if (e.repeat) return;
 
       if (e.key === "Escape") {
-        // settings open: close it, otherwise leave focus mode
+        // Settings is a native popover, so close it explicitly on Escape.
         if (settingsOpenRef.current) settingsPopRef.current?.hidePopover();
-        else setReaderUi((state) => ({ ...state, focus: false }));
+        else if (sidebarOpenRef.current) closeSidebar();
         return;
       }
 
@@ -304,28 +595,19 @@ export default function Reader({
         case "L":
           // arrows move between sidebar tabs instead
           if (t?.closest('[role="tablist"]')) return;
-          renditionRef.current?.next();
+          turnPage("next");
           break;
         case "ArrowLeft":
         case "j":
         case "J":
           // arrows move between sidebar tabs instead
           if (t?.closest('[role="tablist"]')) return;
-          renditionRef.current?.prev();
-          break;
-        case "f":
-        case "F":
-          e.preventDefault();
-          setReaderUi((state) => ({ ...state, focus: !state.focus }));
-          setPeek(false);
+          turnPage("prev");
           break;
         case "b":
         case "B":
           e.preventDefault();
-          setReaderUi((state) => ({
-            ...state,
-            sidebarOpen: !state.sidebarOpen,
-          }));
+          setSidebarOpen((open) => !open);
           break;
       }
     };
@@ -341,10 +623,34 @@ export default function Reader({
     settingsOpenRef.current = settingsOpen;
   }, [settingsOpen]);
 
-  async function goTo(href: string) {
+  async function goTo(item: TocItem) {
     const rendition = renditionRef.current;
     const book = bookRef.current;
     if (!rendition || !book) return;
+
+    const href = item.href;
+    const resolver = tocResolverRef.current;
+    const actionRevision = ++tocActionRevisionRef.current;
+    const locationRevision = locationRevisionRef.current;
+    const spineIndex = resolver?.spineIndexOf(item) ?? null;
+    tocOverrideRef.current = { item, spineIndex, cfi: null };
+    setActiveTocItem(item);
+
+    let boundary: TocBoundary<TocItem> | null = null;
+    if (resolver) {
+      try {
+        boundary = await resolver.resolveBoundary(item);
+      } catch (error) {
+        console.warn("Could not resolve TOC entry position", href, error);
+      }
+    }
+    if (
+      actionRevision !== tocActionRevisionRef.current ||
+      locationRevision !== locationRevisionRef.current
+    ) {
+      return;
+    }
+    if (boundary) tocOverrideRef.current = boundary;
 
     try {
       await rendition.display(href);
@@ -384,7 +690,7 @@ export default function Reader({
     }
 
     if (window.innerWidth < 768) {
-      setReaderUi((state) => ({ ...state, sidebarOpen: false }));
+      setSidebarOpen(false);
     }
   }
 
@@ -423,6 +729,7 @@ export default function Reader({
   async function goToHit(hit: SearchHit) {
     const r = renditionRef.current;
     if (!r) return;
+    clearTocSelection(true);
     clearHighlight();
     try {
       await r.display(hit.cfi);
@@ -440,7 +747,7 @@ export default function Reader({
       console.warn("Could not highlight search result", e);
     }
     if (window.innerWidth < 768) {
-      setReaderUi((state) => ({ ...state, sidebarOpen: false }));
+      setSidebarOpen(false);
     }
   }
 
@@ -460,107 +767,124 @@ export default function Reader({
   }
 
   function openSearch() {
-    setReaderUi((state) => ({ ...state, sidebarOpen: true }));
+    setSidebarOpen(true);
     setTab("search");
+    revealControls();
     requestAnimationFrame(() => searchInputRef.current?.focus());
+  }
+
+  function turnPage(direction: "next" | "prev") {
+    const rendition = renditionRef.current;
+    if (!rendition) return;
+    pageTurnStarted();
+    if (direction === "next") void rendition.next();
+    else void rendition.prev();
   }
 
   return (
     <div
-      className={`flex h-screen flex-col bg-zinc-950 text-zinc-100 ${
-        chromeLight ? "chrome-light" : ""
-      }`}
+      className="reader-chrome relative flex h-screen flex-col bg-zinc-950 text-zinc-100"
+      style={chromeStyle}
+      onPointerMove={revealControls}
+      onPointerDown={revealControls}
+      onTouchStart={revealControls}
+      onKeyDownCapture={(event) => {
+        if (event.key === "Tab") revealControls();
+      }}
     >
-      {
-        <>
-          <div
-            onMouseEnter={() => setPeek(true)}
-            onClick={() => setPeek(true)}
-            className="fixed inset-x-0 top-0 z-20 h-3"
-          />
-          <div
-            onMouseEnter={() => setPeek(true)}
-            onClick={() => setPeek(true)}
-            className="fixed inset-x-0 bottom-0 z-20 h-3"
-          />
-        </>
-      }
-      <header
-        onMouseLeave={() => setPeek(false)}
-        className={`flex items-center gap-4 border-b border-zinc-800 px-4 py-2 ${
-          focus
-            ? `fixed inset-x-0 top-0 z-30 bg-zinc-950 transition-transform duration-200 motion-reduce:transition-none ${
-                chromeHidden ? "-translate-y-full" : "translate-y-0"
-              }`
-            : "relative"
+      <div
+        ref={controlsRef}
+        className={`reader-controls pointer-events-none fixed inset-0 z-30 ${
+          controlsVisible ? "is-visible" : "is-hidden"
         }`}
+        onFocusCapture={holdControlsVisible}
+        onBlurCapture={scheduleControlsFade}
       >
-        <button
-          onClick={() =>
-            setReaderUi((state) => ({
-              ...state,
-              sidebarOpen: !state.sidebarOpen,
-            }))
-          }
-          aria-label="Toggle sidebar"
-          className="rounded p-1 text-zinc-300 hover:text-white"
-        >
-          <Menu size={20} aria-hidden="true" />
-        </button>
-        <button
-          onClick={onBack}
-          className="text-sm text-indigo-400 hover:text-indigo-300"
-        >
-          ← Library
-        </button>
-        <h1 className="line-clamp-1 text-sm font-medium">{title}</h1>
-
-        <div className="ml-auto flex items-center gap-4">
-          <button
-            onClick={openSearch}
-            aria-label="Search in book"
-            className="rounded p-1 text-zinc-300 hover:text-white"
-          >
-            <Search size={20} aria-hidden="true" />
-          </button>
-          <button
-            onClick={() => {
-              setReaderUi((state) => ({ ...state, focus: !state.focus }));
-              setPeek(false);
-            }}
-            aria-label={focus ? "Exit focus mode" : "Enter focus mode"}
-            title={focus ? "Exit focus mode (F)" : "Focus mode (F)"}
-            className="rounded p-1 text-zinc-300 hover:text-white"
-          >
-            {focus ? (
-              <Minimize size={20} aria-hidden="true" />
-            ) : (
-              <Maximize size={20} aria-hidden="true" />
-            )}
-          </button>
-          <div style={{ "--anchor": "--settings-anchor" } as CSSProperties}>
+        <header className="reader-controls-top pointer-events-none fixed inset-x-0 z-30 flex items-start justify-between px-3 sm:px-5">
+          <div className="reader-glass pointer-events-auto flex items-center gap-0.5 rounded-full border p-1">
             <button
-              popoverTarget="settings-panel"
-              aria-label="Settings"
-              className="menu-trigger rounded p-1 text-zinc-300 hover:text-white"
+              ref={sidebarToggleRef}
+              onClick={() => {
+                setSidebarOpen((open) => !open);
+                revealControls();
+              }}
+              aria-label="Toggle sidebar"
+              title="Toggle sidebar"
+              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
             >
-              <SettingsIcon size={20} aria-hidden="true" />
+              <Menu size={20} aria-hidden="true" />
             </button>
-            <SettingsPanel
-              id="settings-panel"
-              ref={settingsPopRef}
-              settings={settings}
-              onChange={setSettings}
-              onOpenChange={setSettingsOpen}
-            />
+            <button
+              onClick={onBack}
+              className="reader-glass-button rounded-full px-3 py-2 text-sm"
+            >
+              ← Library
+            </button>
+          </div>
+          <div className="reader-glass pointer-events-auto flex items-center gap-0.5 rounded-full border p-1">
+            <button
+              onClick={openSearch}
+              aria-label="Search in book"
+              title="Search in book"
+              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
+            >
+              <Search size={18} aria-hidden="true" />
+            </button>
+            <div style={{ "--anchor": "--settings-anchor" } as CSSProperties}>
+              <button
+                popoverTarget="settings-panel"
+                aria-label="Settings"
+                title="Settings"
+                className="menu-trigger reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
+              >
+                <SettingsIcon size={18} aria-hidden="true" />
+              </button>
+              <SettingsPanel
+                id="settings-panel"
+                ref={settingsPopRef}
+                settings={settings}
+                onChange={setSettings}
+                onOpenChange={setSettingsOpen}
+              />
+            </div>
+          </div>
+        </header>
+        <h1 className="reader-title pointer-events-none fixed left-1/2 z-30 w-[80vw] -translate-x-1/2 truncate text-center text-xs font-medium text-zinc-400">
+          {title}
+        </h1>
+        <div className="reader-controls-bottom pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3">
+          <div className="reader-glass pointer-events-auto flex items-center gap-1 rounded-full border p-1">
+            <button
+              onClick={() => turnPage("prev")}
+              aria-label="← Prev"
+              title="← Prev"
+              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
+            >
+              <ChevronLeft size={20} aria-hidden="true" />
+            </button>
+            <span className="whitespace-nowrap px-2 text-center text-xs text-zinc-400">
+              {progress
+                ? `Page ${progress.page} / ${progress.total} · ${progress.percent}%`
+                : "Calculating pages…"}
+            </span>
+            <button
+              onClick={() => turnPage("next")}
+              aria-label="Next →"
+              title="Next →"
+              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
+            >
+              <ChevronRight size={20} aria-hidden="true" />
+            </button>
           </div>
         </div>
-      </header>
+      </div>
 
       <div className="flex min-h-0 flex-1">
         {/* always mounted (just hidden), so search results and TOC state survive toggling */}
         <aside
-          className={`w-72 shrink-0 flex-col border-r border-zinc-800 ${
+          ref={sidebarRef}
+          aria-label="Reader sidebar"
+          className={`reader-glass reader-sidebar fixed z-40 flex-col overflow-hidden rounded-xl border p-2 shadow-xl ${
             sidebarOpen ? "flex" : "hidden"
           }`}
         >
@@ -568,7 +892,7 @@ export default function Reader({
             role="tablist"
             aria-label="Sidebar"
             onKeyDown={onTabKey}
-            className="flex border-b border-zinc-800 text-sm"
+            className="flex shrink-0 border-b border-zinc-800 text-sm"
           >
             {(["toc", "search"] as const).map((t) => (
               <button
@@ -579,9 +903,9 @@ export default function Reader({
                 aria-controls={`panel-${t}`}
                 tabIndex={tab === t ? 0 : -1}
                 onClick={() => setTab(t)}
-                className={`flex-1 px-3 py-2 ${
+                className={`flex-1 border-b-2 border-transparent px-3 py-2 ${
                   tab === t
-                    ? "border-b-2 border-indigo-500 text-white"
+                    ? "reader-sidebar-tab-active"
                     : "text-zinc-400 hover:text-zinc-200"
                 }`}
               >
@@ -596,7 +920,11 @@ export default function Reader({
               aria-labelledby="tab-toc"
               className={tab === "toc" ? "" : "hidden"}
             >
-              <Toc items={toc} active={activeHref} onSelect={goTo} />
+              <Toc
+                items={toc}
+                active={activeTocItem}
+                onSelect={goTo}
+              />
             </div>
             <div
               id="panel-search"
@@ -623,7 +951,11 @@ export default function Reader({
         >
           <div
             className="absolute inset-0 mx-auto px-6 py-4"
-            style={{ maxWidth: pageMaxWidth(settings) }}
+            style={{
+              maxWidth: pageMaxWidth(settings),
+              paddingTop: "calc(env(safe-area-inset-top, 0px) + 6.25rem)",
+              paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 5.25rem)",
+            }}
           >
             <div ref={viewerRef} className="h-full w-full" />
           </div>
@@ -646,49 +978,20 @@ export default function Reader({
         </div>
       </div>
 
-      <footer
-        onMouseLeave={() => setPeek(false)}
-        className={`border-t border-zinc-800 ${
-          focus
-            ? `fixed inset-x-0 bottom-0 z-30 bg-zinc-950 transition-transform duration-200 motion-reduce:transition-none ${
-                chromeHidden ? "translate-y-full" : "translate-y-0"
-              }`
-            : ""
-        }`}
+      <div
+        role="progressbar"
+        aria-label="Reading progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress?.percent ?? 0}
+        className="fixed inset-x-0 bottom-0 z-40 h-0.5 bg-zinc-800"
       >
         <div
-          role="progressbar"
-          aria-label="Reading progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progress?.percent ?? 0}
-          className="h-0.5 bg-zinc-800"
-        >
-          <div
-            className="h-full bg-indigo-500 transition-[width] motion-reduce:transition-none"
-            style={{ width: `${progress?.percent ?? 0}%` }}
-          />
-        </div>
-        <div className="flex items-center justify-between px-4 py-2">
-          <button
-            onClick={() => renditionRef.current?.prev()}
-            className="rounded bg-zinc-800 px-4 py-1.5 text-sm hover:bg-zinc-700"
-          >
-            ← Prev
-          </button>
-          <span className="text-xs text-zinc-400">
-            {progress
-              ? `Page ${progress.page} / ${progress.total} · ${progress.percent}%`
-              : "Calculating pages…"}
-          </span>
-          <button
-            onClick={() => renditionRef.current?.next()}
-            className="rounded bg-zinc-800 px-4 py-1.5 text-sm hover:bg-zinc-700"
-          >
-            Next →
-          </button>
-        </div>
-      </footer>
+          className="h-full bg-indigo-500 transition-[width] motion-reduce:transition-none"
+          style={{ width: `${progress?.percent ?? 0}%` }}
+        />
+      </div>
+      <DownloadTray />
     </div>
   );
 }

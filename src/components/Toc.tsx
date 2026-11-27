@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
 export interface TocItem {
@@ -8,18 +8,15 @@ export interface TocItem {
   subitems?: TocItem[];
 }
 
-const clean = (href: string) => href.split("#")[0];
-
-function matches(item: TocItem, active: string) {
-  const a = clean(active);
-  const h = clean(item.href);
-  return !!a && !!h && (a.endsWith(h) || h.endsWith(a));
-}
-
-function contains(item: TocItem, active: string): boolean {
+function hasActiveDescendant(
+  item: TocItem,
+  active: TocItem | null,
+): boolean {
   return (
-    matches(item, active) ||
-    (item.subitems ?? []).some((s) => contains(s, active))
+    !!active &&
+    (item.subitems ?? []).some(
+      (child) => child === active || hasActiveDescendant(child, active),
+    )
   );
 }
 
@@ -31,12 +28,16 @@ function TocNode({
 }: {
   item: TocItem;
   depth: number;
-  active: string;
-  onSelect: (href: string) => void;
+  active: TocItem | null;
+  onSelect: (item: TocItem) => void;
 }) {
   const hasChildren = !!item.subitems && item.subitems.length > 0;
-  const [open, setOpen] = useState(() => hasChildren && contains(item, active));
-  const isActive = matches(item, active);
+  const [open, setOpen] = useState(false);
+  const isActive = item === active;
+
+  useEffect(() => {
+    if (hasActiveDescendant(item, active)) setOpen(true);
+  }, [item, active]);
 
   return (
     <li>
@@ -57,10 +58,10 @@ function TocNode({
           <span className="w-6 shrink-0" />
         )}
         <button
-          onClick={() => onSelect(item.href)}
-          className={`flex-1 rounded px-2 py-1 text-left text-sm hover:bg-zinc-800 ${
+          onClick={() => onSelect(item)}
+          className={`reader-toc-link flex-1 rounded px-2 py-1 text-left text-sm ${
             isActive
-              ? "bg-zinc-800 font-medium text-indigo-400"
+              ? "reader-toc-link-active font-medium"
               : "text-zinc-300"
           }`}
         >
@@ -90,8 +91,8 @@ export default function Toc({
   onSelect,
 }: {
   items: TocItem[];
-  active: string;
-  onSelect: (href: string) => void;
+  active: TocItem | null;
+  onSelect: (item: TocItem) => void;
 }) {
   if (items.length === 0) {
     return <p className="p-2 text-sm text-zinc-400">No chapters found.</p>;

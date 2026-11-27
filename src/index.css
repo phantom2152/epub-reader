@@ -35,9 +35,149 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 
-/* Light chrome: remap the zinc scale on the reader's root.
-   Everything using bg-zinc-* / text-zinc-* flips without touching a class. */
-.chrome-light {
+.reader-glass {
+  border-color: var(--reader-chrome-border);
+  background-color: var(--reader-chrome-surface);
+  color: var(--reader-chrome-text);
+}
+
+.reader-glass-button {
+  color: var(--reader-chrome-muted);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.reader-glass-button:hover,
+.reader-glass-button:focus-visible {
+  background-color: var(--reader-chrome-hover);
+  color: var(--reader-chrome-text);
+}
+
+.reader-glass-button:focus-visible {
+  outline: 2px solid var(--reader-chrome-text);
+  outline-offset: 2px;
+}
+
+.reader-sidebar {
+  left: 0.75rem;
+  top: calc(env(safe-area-inset-top, 0px) + 4.25rem);
+  width: min(18rem, calc(100vw - 1.5rem));
+  max-height: calc(
+    100vh - env(safe-area-inset-top, 0px) -
+      env(safe-area-inset-bottom, 0px) - 8.5rem
+  );
+  max-height: calc(
+    100dvh - env(safe-area-inset-top, 0px) -
+      env(safe-area-inset-bottom, 0px) - 8.5rem
+  );
+}
+
+.reader-sidebar-tab-active {
+  border-color: var(--reader-chrome-accent);
+  color: var(--reader-chrome-text);
+}
+
+.reader-toc-link {
+  border-left: 2px solid transparent;
+}
+
+.reader-toc-link:hover {
+  background-color: var(--reader-chrome-hover);
+  color: var(--reader-chrome-text);
+}
+
+.reader-toc-link-active {
+  border-left-color: var(--reader-chrome-accent);
+  background-color: var(--reader-chrome-hover);
+  color: var(--reader-chrome-text);
+}
+
+.reader-panel-selected {
+  border-color: var(--reader-chrome-accent);
+}
+
+.reader-panel-accent {
+  accent-color: var(--reader-chrome-accent);
+}
+
+.reader-panel-input:focus {
+  border-color: var(--reader-chrome-accent);
+}
+
+.reader-panel-sticky {
+  background-color: var(--reader-chrome-surface);
+}
+
+.reader-controls {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 300ms ease,
+    visibility 0s;
+}
+
+.reader-controls.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 300ms ease,
+    visibility 0s linear 300ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-controls,
+  .reader-glass-button {
+    transition: none;
+  }
+}
+
+.reader-controls-top {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+
+.reader-controls-bottom {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+}
+
+.reader-title {
+  top: calc(env(safe-area-inset-top, 0px) + 3.25rem);
+}
+
+@media (min-width: 768px) {
+  .reader-title {
+    top: calc(env(safe-area-inset-top, 0px) + 0.875rem);
+    max-width: 32vw;
+  }
+}
+
+@supports (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) and (background-color: color-mix(in srgb, white 80%, transparent)) {
+  .reader-glass {
+    background-color: color-mix(
+      in srgb,
+      var(--reader-chrome-surface) 82%,
+      transparent
+    );
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .reader-glass {
+    background-color: var(--reader-chrome-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+.app-theme-dark {
+  color-scheme: dark;
+}
+
+.app-theme-light {
   color-scheme: light;
   --color-zinc-950: #fafafa;
   --color-zinc-900: #f4f4f5;
@@ -49,7 +189,10 @@ dialog::backdrop {
   --color-zinc-300: #3f3f46;
   --color-zinc-200: #27272a;
   --color-zinc-100: #18181b;
-  --color-white: #09090b; /* hover:text-white becomes hover:text-black-ish */
-  --color-indigo-400: #4f46e5; /* indigo-400 is too faint on a light background */
+  --color-white: #09090b;
+  --color-indigo-400: #4f46e5;
   --color-indigo-300: #4338ca;
+  --color-red-400: #dc2626;
+  --color-emerald-400: #059669;
+  --color-amber-400: #b45309;
 }

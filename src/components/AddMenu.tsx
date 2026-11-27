@@ -23,7 +23,7 @@ export default function AddMenu({
         disabled={busy}
         aria-label="Add book"
         title={busy ? "Adding…" : "Add book"}
-        className="menu-trigger flex h-9 w-9 items-center justify-center rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50"
+        className="menu-trigger flex h-9 w-9 items-center justify-center rounded-full bg-indigo-600 text-[#fff] hover:bg-indigo-500 disabled:opacity-50"
       >
         {busy ? <span className="text-sm">…</span> : <Plus />}
       </button>
