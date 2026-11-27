@@ -220,6 +220,15 @@ function writeStyle(doc: Document, css: string) {
   if (el.textContent !== css) el.textContent = css;
 }
 
+function typographyColors(s: Settings) {
+  const t = getTheme(s);
+  if (t.id === "light") return undefined;
+  return {
+    text: t.fg,
+    link: autoTextColor(t.bg),
+  };
+}
+
 // Call once after renderTo: styles every chapter as it loads
 export function registerTypography(
   rendition: Rendition,
@@ -229,21 +238,25 @@ export function registerTypography(
     const s = getSettings();
     writeStyle(
       contents.document,
-      typographyCss(s.fontId, s.lineHeight, s.invert),
+      typographyCss(s.fontId, s.lineHeight, s.invert, typographyColors(s)),
     );
   });
 }
 
 // Updates chapters that are already on screen
 function applyTypography(rendition: Rendition, s: Settings) {
-  const css = typographyCss(s.fontId, s.lineHeight, s.invert);
+  const css = typographyCss(
+    s.fontId,
+    s.lineHeight,
+    s.invert,
+    typographyColors(s),
+  );
   const contents = rendition.getContents() as unknown as ContentsLike[];
   contents.forEach((c) => writeStyle(c.document, css));
 }
 
 export function applySettings(rendition: Rendition, s: Settings) {
   const t = getTheme(s);
-  rendition.themes.override("color", t.fg, true);
   rendition.themes.override("background", t.bg, true);
   rendition.themes.fontSize(`${s.fontSize}%`);
   applyTypography(rendition, s);
