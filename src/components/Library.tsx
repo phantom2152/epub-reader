@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { EllipsisVertical, Monitor, Moon, Sun } from "lucide-react";
 import {
   deleteBook,
@@ -9,13 +16,16 @@ import {
   getBookMeta,
   type BookMeta,
 } from "../lib/storage";
+import { isTauri } from "@tauri-apps/api/core";
 import { readMetadata } from "../lib/epub";
+import { saveFileWithDialog } from "../lib/saveFileWithDialog";
 import ConfirmDialog from "./ConfirmDialog";
 import { onBookAdded } from "../lib/downloads";
 import AddMenu from "./AddMenu";
 import LinkDialog from "./LinkDialog";
 import { hashBook } from "../lib/hash";
 import type { AppTheme } from "../lib/app-theme";
+import ContextMenu, { type ContextMenuItem } from "./ContextMenu";
 
 function Cover({ blob, title }: { blob: Blob | null; title: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -63,6 +73,27 @@ function downloadName(b: BookMeta) {
   return `${clean || "book"}.epub`;
 }
 
+function getBookMenuItems({
+  finished,
+  onToggleFinished,
+  onDownload,
+  onDelete,
+}: {
+  finished: boolean;
+  onToggleFinished: () => void;
+  onDownload: () => void;
+  onDelete: () => void;
+}): ContextMenuItem[] {
+  return [
+    {
+      label: finished ? "Mark as not finished" : "Mark as finished",
+      onSelect: onToggleFinished,
+    },
+    { label: "Download .epub", onSelect: onDownload },
+    { label: "Delete", onSelect: onDelete, danger: true },
+  ];
+}
+
 function BookMenu({
   book,
   finished,
@@ -78,9 +109,12 @@ function BookMenu({
 }) {
   const id = useId();
   const anchor = `--a${id.replace(/:/g, "")}`;
-
-  const item =
-    "block w-full px-3 py-2 text-left hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none";
+  const actions = getBookMenuItems({
+    finished,
+    onToggleFinished,
+    onDownload,
+    onDelete,
+  });
 
   return (
     <div
@@ -97,32 +131,20 @@ function BookMenu({
       <div
         id={id}
         popover="auto"
-        className="menu-popover w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 py-1 text-sm text-zinc-100 shadow-xl"
+        className="menu-popover app-menu-surface w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 text-sm text-zinc-100 shadow-xl"
       >
-        <button
-          popoverTarget={id}
-          popoverTargetAction="hide"
-          onClick={onToggleFinished}
-          className={item}
-        >
-          {finished ? "Mark as not finished" : "Mark as finished"}
-        </button>
-        <button
-          popoverTarget={id}
-          popoverTargetAction="hide"
-          onClick={onDownload}
-          className={item}
-        >
-          Download .epub
-        </button>
-        <button
-          popoverTarget={id}
-          popoverTargetAction="hide"
-          onClick={onDelete}
-          className={`${item} text-red-400`}
-        >
-          Delete
-        </button>
+        {actions.map((action) => (
+          <button
+            key={action.label}
+            popoverTarget={id}
+            popoverTargetAction="hide"
+            onClick={action.onSelect}
+            data-danger={action.danger ? "true" : undefined}
+            className="app-menu-item"
+          >
+            {action.label}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -131,10 +153,12 @@ function BookMenu({
 export default function Library({
   onOpen,
   appTheme,
+  resolvedTheme,
   onAppThemeChange,
 }: {
   onOpen: (id: string) => void;
   appTheme: AppTheme;
+  resolvedTheme: "light" | "dark";
   onAppThemeChange: (theme: AppTheme) => void;
 }) {
   const nextTheme: Record<AppTheme, AppTheme> = {
@@ -157,6 +181,12 @@ export default function Library({
   const [pending, setPending] = useState<{
     kind: "delete" | "download";
     book: BookMeta;
+  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    items: ContextMenuItem[];
+    openMethod: "mouse" | "keyboard";
   } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0); // enter/leave fire for child elements too
@@ -233,6 +263,20 @@ export default function Library({
       setError(`Could not find the file for "${b.title}"`);
       return;
     }
+    if (isTauri()) {
+      try {
+        await saveFileWithDialog(
+          new Uint8Array(data),
+          downloadName(b),
+          { name: "EPUB", extensions: ["epub"] },
+        );
+      } catch (e) {
+        console.error(`Could not save "${b.title}"`, e);
+        setError(`Could not save "${b.title}"`);
+      }
+      return;
+    }
+
     const url = URL.createObjectURL(
       new Blob([data], { type: "application/epub+zip" }),
     );
@@ -255,6 +299,81 @@ export default function Library({
     } else {
       await downloadBook(book);
     }
+  }
+
+  const closeContextMenu = useCallback(() => {
+    setContextMenu(null);
+  }, []);
+
+  function addMenuItems(): ContextMenuItem[] {
+    return [
+      {
+        label: "Add from device",
+        onSelect: () => inputRef.current?.click(),
+        disabled: busy,
+      },
+      { label: "Add from link", onSelect: () => setLinkOpen(true) },
+    ];
+  }
+
+  function showBookContextMenu(
+    book: BookMeta,
+    x: number,
+    y: number,
+    openMethod: "mouse" | "keyboard",
+  ) {
+    setContextMenu({
+      x,
+      y,
+      openMethod,
+      items: getBookMenuItems({
+        finished: isFinished(book),
+        onToggleFinished: () => toggleFinished(book),
+        onDownload: () => setPending({ kind: "download", book }),
+        onDelete: () => setPending({ kind: "delete", book }),
+      }),
+    });
+  }
+
+  function onLibraryContextMenu(e: React.MouseEvent<HTMLDivElement>) {
+    if (e.shiftKey) return;
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+
+    if (
+      target.closest(
+        'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]',
+      )
+    ) {
+      return;
+    }
+
+    const bookTrigger = target.closest<HTMLElement>(
+      "[data-book-context-trigger]",
+    );
+    if (bookTrigger) {
+      const book = books.find(
+        (candidate) => candidate.id === bookTrigger.dataset.bookId,
+      );
+      if (!book) return;
+      e.preventDefault();
+      showBookContextMenu(book, e.clientX, e.clientY, "mouse");
+      return;
+    }
+
+    if (target.closest("button")) {
+      e.preventDefault();
+      return;
+    }
+    if (target.closest("a")) return;
+
+    e.preventDefault();
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      items: addMenuItems(),
+      openMethod: "mouse",
+    });
   }
 
   function onDragEnter(e: React.DragEvent) {
@@ -287,6 +406,7 @@ export default function Library({
   return (
     <div
       className="relative min-h-screen"
+      onContextMenu={onLibraryContextMenu}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -342,6 +462,24 @@ export default function Library({
               return (
                 <li key={b.id} className="group relative">
                   <button
+                    data-book-context-trigger
+                    data-book-id={b.id}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key !== "ContextMenu" &&
+                        e.key !== "Apps" &&
+                        !(e.shiftKey && e.key === "F10")
+                      ) {
+                        return;
+                      }
+                      e.preventDefault();
+                      showBookContextMenu(
+                        b,
+                        e.currentTarget.getBoundingClientRect().left,
+                        e.currentTarget.getBoundingClientRect().bottom,
+                        "keyboard",
+                      );
+                    }}
                     onClick={() => onOpen(b.id)}
                     className="block w-full text-left"
                   >
@@ -413,6 +551,16 @@ export default function Library({
           danger={pending.kind === "delete"}
           onConfirm={confirmPending}
           onCancel={() => setPending(null)}
+        />
+      )}
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenu.items}
+          openMethod={contextMenu.openMethod}
+          theme={resolvedTheme}
+          onClose={closeContextMenu}
         />
       )}
     </div>
