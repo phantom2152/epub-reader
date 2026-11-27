@@ -16,7 +16,9 @@ import {
   getBookMeta,
   type BookMeta,
 } from "../lib/storage";
+import { isTauri } from "@tauri-apps/api/core";
 import { readMetadata } from "../lib/epub";
+import { saveFileWithDialog } from "../lib/saveFileWithDialog";
 import ConfirmDialog from "./ConfirmDialog";
 import { onBookAdded } from "../lib/downloads";
 import AddMenu from "./AddMenu";
@@ -264,6 +266,20 @@ export default function Library({
       setError(`Could not find the file for "${b.title}"`);
       return;
     }
+    if (isTauri()) {
+      try {
+        await saveFileWithDialog(
+          new Uint8Array(data),
+          downloadName(b),
+          { name: "EPUB", extensions: ["epub"] },
+        );
+      } catch (e) {
+        console.error(`Could not save "${b.title}"`, e);
+        setError(`Could not save "${b.title}"`);
+      }
+      return;
+    }
+
     const url = URL.createObjectURL(
       new Blob([data], { type: "application/epub+zip" }),
     );
