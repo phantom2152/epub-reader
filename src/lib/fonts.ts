@@ -93,9 +93,17 @@ export function typographyCss(
   fontId: string,
   lineHeight: number | null,
   invert: boolean,
+  colors?: { text: string; link: string },
 ) {
   const font = getFont(fontId);
   const parts: string[] = [];
+  if (colors) {
+    parts.push(
+      `html body, html body *{color:${colors.text} !important;}`,
+      `html body a[href], html body a[href] *{color:${colors.link} !important;}`,
+      `html body a[href]{text-decoration:underline !important;}`,
+    );
+  }
   if (font.stack) {
     parts.push(collectFontFaces());
     parts.push(
