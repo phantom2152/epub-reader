@@ -74,11 +74,10 @@ const UI_STATE_KEY = "reader-ui-state";
 
 export interface ReaderUiState {
   sidebarOpen: boolean;
-  focus: boolean;
 }
 
 export function loadReaderUiState(defaultSidebarOpen: boolean): ReaderUiState {
-  const defaults = { sidebarOpen: defaultSidebarOpen, focus: false };
+  const defaults = { sidebarOpen: defaultSidebarOpen };
   try {
     const raw = prefs.getItem(UI_STATE_KEY);
     if (!raw) return defaults;
@@ -90,7 +89,6 @@ export function loadReaderUiState(defaultSidebarOpen: boolean): ReaderUiState {
         typeof stored.sidebarOpen === "boolean"
           ? stored.sidebarOpen
           : defaultSidebarOpen,
-      focus: typeof stored.focus === "boolean" ? stored.focus : false,
     };
   } catch {
     return defaults;

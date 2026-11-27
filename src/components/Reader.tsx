@@ -3,9 +3,7 @@ import ePub, { type Book, type Rendition } from "epubjs";
 import {
   ChevronLeft,
   ChevronRight,
-  Maximize,
   Menu,
-  Minimize,
   Search,
   Settings as SettingsIcon,
 } from "lucide-react";
@@ -115,13 +113,11 @@ export default function Reader({
   const [readerUi, setReaderUi] = useState<ReaderUiState>(() =>
     loadReaderUiState(window.innerWidth >= 768),
   );
-  const { sidebarOpen, focus } = readerUi;
+  const { sidebarOpen } = readerUi;
   const [tab, setTab] = useState<"toc" | "search">("toc");
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [controlsVisible, setControlsVisible] = useState(
-    () => !readerUi.focus,
-  );
+  const [controlsVisible, setControlsVisible] = useState(true);
   const controlsRef = useRef<HTMLDivElement>(null);
   const controlsTimerRef = useRef<number | null>(null);
   const panelsOpenRef = useRef(sidebarOpen || settingsOpen);
@@ -181,15 +177,12 @@ export default function Reader({
   useEffect(() => {
     if (sidebarOpen || settingsOpen || hasKeyboardFocusInControls()) {
       holdControlsVisible();
-    } else if (focus) {
-      clearControlsTimer();
-      setControlsVisible(false);
     } else {
       setControlsVisible(true);
       scheduleControlsFade();
     }
     return clearControlsTimer;
-  }, [focus, sidebarOpen, settingsOpen]);
+  }, [sidebarOpen, settingsOpen]);
 
   useEffect(() => () => clearControlsTimer(), []);
 
@@ -392,12 +385,8 @@ export default function Reader({
       if (e.repeat) return;
 
       if (e.key === "Escape") {
-        // settings open: close it, otherwise leave focus mode
+        // Settings is a native popover, so close it explicitly on Escape.
         if (settingsOpenRef.current) settingsPopRef.current?.hidePopover();
-        else {
-          setReaderUi((state) => ({ ...state, focus: false }));
-          revealControls();
-        }
         return;
       }
 
@@ -429,12 +418,6 @@ export default function Reader({
           // arrows move between sidebar tabs instead
           if (t?.closest('[role="tablist"]')) return;
           renditionRef.current?.prev();
-          break;
-        case "f":
-        case "F":
-          e.preventDefault();
-          setReaderUi((state) => ({ ...state, focus: !state.focus }));
-          revealControls();
           break;
         case "b":
         case "B":
@@ -632,21 +615,6 @@ export default function Reader({
               className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
             >
               <Search size={18} aria-hidden="true" />
-            </button>
-            <button
-              onClick={() => {
-                setReaderUi((state) => ({ ...state, focus: !state.focus }));
-                revealControls();
-              }}
-              aria-label={focus ? "Exit focus mode" : "Enter focus mode"}
-              title={focus ? "Exit focus mode (F)" : "Focus mode (F)"}
-              className="reader-glass-button flex h-9 w-9 items-center justify-center rounded-full"
-            >
-              {focus ? (
-                <Minimize size={18} aria-hidden="true" />
-              ) : (
-                <Maximize size={18} aria-hidden="true" />
-              )}
             </button>
             <div style={{ "--anchor": "--settings-anchor" } as CSSProperties}>
               <button
