@@ -6,9 +6,8 @@ interface StoredCover {
   type: string;
 }
 
-// Blob is only there for books saved before this change
 type StoredBook = Omit<BookMeta, "cover"> & {
-  cover: StoredCover | Blob | null;
+  cover: StoredCover | null;
 };
 
 const packCover = async (b: Blob): Promise<StoredCover> => ({
@@ -20,7 +19,7 @@ function unpack(s: StoredBook): BookMeta {
   const c = s.cover;
   return {
     ...s,
-    cover: !c || c instanceof Blob ? c : new Blob([c.data], { type: c.type }),
+    cover: !c ? null : new Blob([c.data], { type: c.type }),
   };
 }
 
@@ -49,21 +48,6 @@ const getDb = () => (cached ??= open());
 export async function listBooks(): Promise<BookMeta[]> {
   const db = await getDb();
   const books = await db.getAll("books");
-
-  for (const b of books) {
-    if (!(b.cover instanceof Blob)) continue;
-
-    try {
-      const cover = await packCover(b.cover);
-      const tx = db.transaction("books", "readwrite");
-      const latest = await tx.store.get(b.id);
-      if (latest) await tx.store.put({ ...latest, cover });
-      await tx.done;
-      b.cover = cover;
-    } catch (e) {
-      console.warn("Could not convert cover", e);
-    }
-  }
 
   return books
     .map(unpack)
