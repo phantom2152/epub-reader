@@ -1,5 +1,6 @@
 import type { Rendition } from "epubjs";
 import { FONTS, typographyCss } from "./fonts";
+import { prefs } from "./prefs";
 
 export interface Theme {
   id: string;
@@ -79,7 +80,7 @@ export interface ReaderUiState {
 export function loadReaderUiState(defaultSidebarOpen: boolean): ReaderUiState {
   const defaults = { sidebarOpen: defaultSidebarOpen, focus: false };
   try {
-    const raw = localStorage.getItem(UI_STATE_KEY);
+    const raw = prefs.getItem(UI_STATE_KEY);
     if (!raw) return defaults;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return defaults;
@@ -98,7 +99,7 @@ export function loadReaderUiState(defaultSidebarOpen: boolean): ReaderUiState {
 
 export function saveReaderUiState(state: ReaderUiState) {
   try {
-    localStorage.setItem(UI_STATE_KEY, JSON.stringify(state));
+    prefs.setItem(UI_STATE_KEY, JSON.stringify(state));
   } catch {
     // storage unavailable, UI state just won't persist
   }
@@ -157,7 +158,7 @@ export function pageMaxWidth(s: Settings) {
 
 export function loadSettings(): Settings {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = prefs.getItem(KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const p = JSON.parse(raw);
     return {
@@ -195,7 +196,7 @@ export function loadSettings(): Settings {
 
 export function saveSettings(s: Settings) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    prefs.setItem(KEY, JSON.stringify(s));
   } catch {
     // storage unavailable, settings just won't persist
   }
