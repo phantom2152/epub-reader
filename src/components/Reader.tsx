@@ -186,6 +186,12 @@ export default function Reader({
       renditionReadyRef.current = true;
       const viewer = viewerRef.current;
       if (viewer) rendition.resize(viewer.clientWidth, viewer.clientHeight);
+      // WebKit may still be laying out on the first jump, so jump again
+      if (meta.location) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        if (cancelled || renditionRef.current !== rendition) return;
+        await rendition.display(meta.location);
+      }
       setStatus("ready");
 
       // Build (or load cached) page locations in the background
