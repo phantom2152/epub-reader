@@ -5,7 +5,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import ePub, { type Book, type Rendition } from "epubjs";
+import ePub, { EpubCFI, type Book, type Rendition } from "epubjs";
 import {
   ChevronLeft,
   ChevronRight,
@@ -34,6 +34,10 @@ import {
   type Settings,
 } from "../lib/settings";
 import { makeChapterLabeler, searchBook, type SearchHit } from "../lib/search";
+import {
+  TocLocationResolver,
+  type TocBoundary,
+} from "../lib/toc-location";
 import Toc, { type TocItem } from "./Toc";
 import SettingsPanel from "./SettingsPanel";
 import SearchPanel from "./SearchPanel";
@@ -45,6 +49,15 @@ interface Progress {
   total: number;
   percent: number;
 }
+
+interface ReaderLocation {
+  start: { index: number; href: string; cfi: string };
+  end: { index: number; href: string; cfi: string };
+}
+
+type TocOverride = Omit<TocBoundary<TocItem>, "cfi"> & {
+  cfi: string | null;
+};
 
 function mixColor(from: string, to: string, amount: number) {
   const a = [1, 3, 5].map((i) => parseInt(from.slice(i, i + 2), 16));
@@ -114,10 +127,15 @@ export default function Reader({
     "loading",
   );
   const [toc, setToc] = useState<TocItem[]>([]);
-  const [activeHref, setActiveHref] = useState("");
+  const [activeTocItem, setActiveTocItem] = useState<TocItem | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarOpenRef = useRef(sidebarOpen);
+  const tocResolverRef = useRef<TocLocationResolver<TocItem> | null>(null);
+  const tocOverrideRef = useRef<TocOverride | null>(null);
+  const locationRevisionRef = useRef(0);
+  const tocActionRevisionRef = useRef(0);
+  const cfiRef = useRef(new EpubCFI());
   const [tab, setTab] = useState<"toc" | "search">("toc");
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -139,6 +157,12 @@ export default function Reader({
 
   const closeSidebar = useCallback(() => {
     setSidebarOpen(false);
+  }, []);
+
+  const clearTocSelection = useCallback((clearActive: boolean) => {
+    tocActionRevisionRef.current += 1;
+    tocOverrideRef.current = null;
+    if (clearActive) setActiveTocItem(null);
   }, []);
 
   function clearControlsTimer() {
@@ -179,6 +203,7 @@ export default function Reader({
   }
 
   function pageTurnStarted() {
+    clearTocSelection(false);
     revealControls();
   }
 
@@ -202,6 +227,77 @@ export default function Reader({
   useEffect(() => {
     let cancelled = false;
     let book: Book | null = null;
+    let activeTocRequest = 0;
+    let lastLocation: ReaderLocation | null = null;
+    let lastLocationSignature: string | null = null;
+
+    setToc([]);
+    setActiveTocItem(null);
+    tocResolverRef.current = null;
+    tocOverrideRef.current = null;
+    locationRevisionRef.current = 0;
+    tocActionRevisionRef.current += 1;
+
+    function updateActiveToc(location: ReaderLocation) {
+      const signature = [
+        `${location.start.index}:${location.start.cfi}`,
+        `${location.end.index}:${location.end.cfi}`,
+      ].join("|");
+      const positionChanged =
+        lastLocationSignature !== null &&
+        signature !== lastLocationSignature;
+      if (signature !== lastLocationSignature) {
+        locationRevisionRef.current += 1;
+        lastLocationSignature = signature;
+      }
+      lastLocation = location;
+
+      const override = tocOverrideRef.current;
+      if (override) {
+        const movedWhileResolving = override.cfi === null && positionChanged;
+        const scrolledAway =
+          override.cfi !== null &&
+          settingsRef.current.layout === "scroll" &&
+          (cfiRef.current.compare(location.start.cfi, override.cfi) > 0 ||
+            cfiRef.current.compare(override.cfi, location.end.cfi) > 0);
+        if (movedWhileResolving || scrolledAway) {
+          clearTocSelection(false);
+        } else {
+          setActiveTocItem(override.item);
+          return;
+        }
+      }
+
+      const resolver = tocResolverRef.current;
+      if (!resolver) return;
+      const request = ++activeTocRequest;
+      const actionRevision = tocActionRevisionRef.current;
+      void resolver
+        .resolveCurrent(location.start.index, location.start.cfi)
+        .then((item) => {
+          if (
+            cancelled ||
+            request !== activeTocRequest ||
+            actionRevision !== tocActionRevisionRef.current ||
+            tocOverrideRef.current
+          ) {
+            return;
+          }
+          setActiveTocItem(item);
+        })
+        .catch((error: unknown) => {
+          if (
+            cancelled ||
+            request !== activeTocRequest ||
+            actionRevision !== tocActionRevisionRef.current ||
+            tocOverrideRef.current
+          ) {
+            return;
+          }
+          console.warn("Could not resolve the active TOC entry", error);
+          setActiveTocItem(null);
+        });
+    }
 
     async function init() {
       const [data, meta] = await Promise.all([
@@ -222,15 +318,19 @@ export default function Reader({
       const b = ePub(data);
       book = b;
       bookRef.current = b;
+      b.loaded.navigation.then((nav) => {
+        if (cancelled) return;
+        const items = nav.toc as unknown as TocItem[];
+        tocResolverRef.current = new TocLocationResolver(b, items);
+        setToc(items);
+        if (lastLocation) updateActiveToc(lastLocation);
+      });
+
       b.spine.hooks.content.register((doc: Document) => {
         const meta = doc.createElement("meta");
         meta.setAttribute("http-equiv", "Content-Security-Policy");
         meta.setAttribute("content", "script-src 'none'");
         doc.querySelector("head")?.prepend(meta);
-      });
-
-      b.loaded.navigation.then((nav) => {
-        if (!cancelled) setToc(nav.toc as unknown as TocItem[]);
       });
 
       const lo = layoutOptions(settingsRef.current.layout);
@@ -324,24 +424,29 @@ export default function Reader({
 
       rendition.on(
         "relocated",
-        (loc: { start: { cfi: string; href: string } }) => {
+        (loc: ReaderLocation) => {
           if (!isResizingRef.current) {
             anchorCfiRef.current = loc.start.cfi;
           }
           isResizingRef.current = false;
           lastCfi = loc.start.cfi;
           saveLocation(bookId, loc.start.cfi, percentOf(loc.start.cfi));
-          setActiveHref(loc.start.href);
           updateProgress();
+          updateActiveToc(loc);
         },
       );
 
       rendition.on("keydown", (e: KeyboardEvent) => keyRef.current(e));
 
       // the book is in an iframe, so clicks/keys inside it need their own handlers
-      rendition.on("click", () => {
+      rendition.on("click", (event: MouseEvent) => {
         settingsPopRef.current?.hidePopover();
         if (sidebarOpenRef.current) closeSidebar();
+        const target = event.target as Element | null;
+        const href = target?.closest?.("a[href]")?.getAttribute("href");
+        if (href && !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)) {
+          clearTocSelection(true);
+        }
         revealControls();
       });
 
@@ -383,6 +488,10 @@ export default function Reader({
 
     return () => {
       cancelled = true;
+      tocResolverRef.current = null;
+      tocOverrideRef.current = null;
+      locationRevisionRef.current += 1;
+      tocActionRevisionRef.current += 1;
       renditionReadyRef.current = false;
       renditionRef.current = null;
       bookRef.current = null;
@@ -513,10 +622,34 @@ export default function Reader({
     settingsOpenRef.current = settingsOpen;
   }, [settingsOpen]);
 
-  async function goTo(href: string) {
+  async function goTo(item: TocItem) {
     const rendition = renditionRef.current;
     const book = bookRef.current;
     if (!rendition || !book) return;
+
+    const href = item.href;
+    const resolver = tocResolverRef.current;
+    const actionRevision = ++tocActionRevisionRef.current;
+    const locationRevision = locationRevisionRef.current;
+    const spineIndex = resolver?.spineIndexOf(item) ?? null;
+    tocOverrideRef.current = { item, spineIndex, cfi: null };
+    setActiveTocItem(item);
+
+    let boundary: TocBoundary<TocItem> | null = null;
+    if (resolver) {
+      try {
+        boundary = await resolver.resolveBoundary(item);
+      } catch (error) {
+        console.warn("Could not resolve TOC entry position", href, error);
+      }
+    }
+    if (
+      actionRevision !== tocActionRevisionRef.current ||
+      locationRevision !== locationRevisionRef.current
+    ) {
+      return;
+    }
+    if (boundary) tocOverrideRef.current = boundary;
 
     try {
       await rendition.display(href);
@@ -595,6 +728,7 @@ export default function Reader({
   async function goToHit(hit: SearchHit) {
     const r = renditionRef.current;
     if (!r) return;
+    clearTocSelection(true);
     clearHighlight();
     try {
       await r.display(hit.cfi);
@@ -785,7 +919,11 @@ export default function Reader({
               aria-labelledby="tab-toc"
               className={tab === "toc" ? "" : "hidden"}
             >
-              <Toc items={toc} active={activeHref} onSelect={goTo} />
+              <Toc
+                items={toc}
+                active={activeTocItem}
+                onSelect={goTo}
+              />
             </div>
             <div
               id="panel-search"
