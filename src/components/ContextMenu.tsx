@@ -131,7 +131,6 @@ export default function ContextMenu({
           overflow-y: auto;
           border: 1px solid #3f3f46;
           border-radius: 0.375rem;
-          padding: 0.25rem 0;
           background: #18181b;
           color: #f4f4f5;
           box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.3);
@@ -143,35 +142,6 @@ export default function ContextMenu({
           background: #f4f4f5;
           color: #18181b;
         }
-        .ebook-context-menu-item {
-          display: block;
-          width: 100%;
-          border: 0;
-          padding: 0.5rem 0.75rem;
-          background: transparent;
-          color: inherit;
-          font: inherit;
-          text-align: left;
-          cursor: pointer;
-        }
-        .ebook-context-menu-item:hover,
-        .ebook-context-menu-item:focus-visible {
-          outline: 2px solid #6366f1;
-          outline-offset: -2px;
-          background: #27272a;
-        }
-        .ebook-context-menu[data-theme="light"] .ebook-context-menu-item:hover,
-        .ebook-context-menu[data-theme="light"] .ebook-context-menu-item:focus-visible {
-          background: #e4e4e7;
-        }
-        .ebook-context-menu-item[data-danger="true"] { color: #f87171; }
-        .ebook-context-menu[data-theme="light"] .ebook-context-menu-item[data-danger="true"] {
-          color: #dc2626;
-        }
-        .ebook-context-menu-item:disabled {
-          opacity: 0.5;
-          cursor: not-allowed;
-        }
       `}</style>
       <div
         ref={menuRef}
@@ -180,7 +150,7 @@ export default function ContextMenu({
         data-theme={theme}
         tabIndex={-1}
         onKeyDown={onKeyDown}
-        className="ebook-context-menu"
+        className="app-menu-surface ebook-context-menu"
         style={{ left: position.x, top: position.y }}
       >
         {items.map((item, index) => (
@@ -198,7 +168,7 @@ export default function ContextMenu({
               onClose();
               item.onSelect();
             }}
-            className="ebook-context-menu-item"
+            className="app-menu-item"
           >
             {item.label}
           </button>

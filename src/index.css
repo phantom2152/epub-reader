@@ -27,6 +27,49 @@ html {
   margin: 0.5rem 0;
 }
 
+.app-menu-surface {
+  --app-menu-hover: rgb(255 255 255 / 0.1);
+  --app-menu-danger: #f87171;
+  padding: 0.25rem;
+}
+
+.app-theme-light .app-menu-surface,
+.app-menu-surface[data-theme="light"] {
+  --app-menu-hover: rgb(24 24 27 / 0.08);
+  --app-menu-danger: #dc2626;
+}
+
+.app-menu-item {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0.25rem;
+  padding: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-menu-item:focus {
+  outline: none;
+}
+
+.app-menu-item:hover,
+.app-menu-item:focus-visible {
+  background: var(--app-menu-hover);
+}
+
+.app-menu-item[data-danger="true"] {
+  color: var(--app-menu-danger);
+}
+
+.app-menu-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 dialog:modal {
   overscroll-behavior: contain;
 }

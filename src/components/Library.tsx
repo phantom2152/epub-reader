@@ -109,8 +109,6 @@ function BookMenu({
 }) {
   const id = useId();
   const anchor = `--a${id.replace(/:/g, "")}`;
-  const item =
-    "block w-full px-3 py-2 text-left hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none";
   const actions = getBookMenuItems({
     finished,
     onToggleFinished,
@@ -133,7 +131,7 @@ function BookMenu({
       <div
         id={id}
         popover="auto"
-        className="menu-popover w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 py-1 text-sm text-zinc-100 shadow-xl"
+        className="menu-popover app-menu-surface w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 text-sm text-zinc-100 shadow-xl"
       >
         {actions.map((action) => (
           <button
@@ -141,9 +139,8 @@ function BookMenu({
             popoverTarget={id}
             popoverTargetAction="hide"
             onClick={action.onSelect}
-            className={`${item} ${
-              action.danger ? "text-red-400" : ""
-            }`}
+            data-danger={action.danger ? "true" : undefined}
+            className="app-menu-item"
           >
             {action.label}
           </button>

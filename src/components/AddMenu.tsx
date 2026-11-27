@@ -13,9 +13,6 @@ export default function AddMenu({
   const id = useId();
   const anchor = `--a${id.replace(/:/g, "")}`; // must be a valid dashed-ident
 
-  const item =
-    "block w-full px-3 py-2 text-left hover:bg-zinc-800 focus:bg-zinc-800 focus:outline-none";
-
   return (
     <div style={{ "--anchor": anchor } as CSSProperties}>
       <button
@@ -30,14 +27,14 @@ export default function AddMenu({
       <div
         id={id}
         popover="auto"
-        className="menu-popover w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 py-1 text-sm text-zinc-100 shadow-xl"
+        className="menu-popover app-menu-surface w-48 overflow-hidden rounded-md border border-zinc-700 bg-zinc-900 text-sm text-zinc-100 shadow-xl"
       >
         {/* popoverTargetAction="hide" closes the menu after the click handler runs */}
         <button
           popoverTarget={id}
           popoverTargetAction="hide"
           onClick={onDevice}
-          className={item}
+          className="app-menu-item"
         >
           From device
         </button>
@@ -45,7 +42,7 @@ export default function AddMenu({
           popoverTarget={id}
           popoverTargetAction="hide"
           onClick={onLink}
-          className={item}
+          className="app-menu-item"
         >
           From link
         </button>
