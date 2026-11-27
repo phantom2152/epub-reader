@@ -1,16 +1,5 @@
 import { openDB, type DBSchema } from "idb";
-
-export interface BookMeta {
-  id: string;
-  title: string;
-  author: string;
-  cover: Blob | null;
-  addedAt: number;
-  location: string | null; // last reading position
-  progress?: number; // 0-100
-  lastReadAt?: number;
-  finished?: boolean;
-}
+import type { BookMeta, BookStore } from "./types";
 
 interface StoredCover {
   data: ArrayBuffer;
@@ -146,3 +135,15 @@ export async function setFinished(id: string, finished: boolean) {
   await tx.store.put({ ...meta, finished });
   await tx.done;
 }
+
+export const webStore: BookStore = {
+  listBooks,
+  saveBook,
+  getBookFile,
+  getBookMeta,
+  deleteBook,
+  saveLocation,
+  getLocations,
+  saveLocations,
+  setFinished,
+};
